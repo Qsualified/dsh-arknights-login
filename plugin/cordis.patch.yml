@@ -1,0 +1,9 @@
+- insert:
+    - id: deepseek-wake
+      name: dsh-deepseek-wake
+      config:
+        enabled: true
+        brandCN: 深度求索
+        brandEN: DEEPSEEK
+        startText: 开始唤醒
+        infoHoldSeconds: 2.4

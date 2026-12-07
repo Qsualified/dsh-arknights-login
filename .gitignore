@@ -1,0 +1,17 @@
+# Dependencies & build caches
+node_modules/
+__pycache__/
+*.py[cod]
+
+# Local development, backups & audit artifacts
+development/
+tools-local/
+release/package-audit.json
+*.log
+
+# Environment & OS files
+.env
+.env.*
+.DS_Store
+Thumbs.db
+desktop.ini

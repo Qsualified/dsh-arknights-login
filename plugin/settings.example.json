@@ -1,0 +1,8 @@
+{
+  "voiceEnabled": true,
+  "bgmEnabled": true,
+  "voiceVolume": 0.85,
+  "bgmVolume": 0.3,
+  "bgmStartOffset": 0.0,
+  "bgmFadeInMs": 800
+}

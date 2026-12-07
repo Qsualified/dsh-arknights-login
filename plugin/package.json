@@ -1,0 +1,37 @@
+{
+  "name": "dsh-deepseek-wake",
+  "version": "1.7.4",
+  "icon": "assets/amiya-logo.png",
+  "description": "DeepSeek 开始唤醒：同一黄色线框网格下降、连接进度与工作区揭幕",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "assets.js",
+    "assets",
+    "overlay.js",
+    "overlay.css",
+    "cordis.patch.yml",
+    "preview",
+    "README.md",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md",
+    "audio.js",
+    "audio-catalog.js",
+    "media.js",
+    "settings.example.json"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

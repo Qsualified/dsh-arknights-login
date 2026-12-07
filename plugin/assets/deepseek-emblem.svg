@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 326" role="img" aria-labelledby="emblem-title">
+  <title id="emblem-title">DeepSeek interlocking triangle and geometric whale emblem</title>
+  <!-- One master: the backdrop changes only the palette, never this geometry. -->
+  <path fill="var(--emblem-field,#161a19)" d="M186 9 365 318H7Z"/>
+  <path fill="none" stroke="var(--emblem-keyline,#70786f)" stroke-width="1.2" d="M186 34 231 112M277 194 341 304H31L69 238M91 199 186 34"/>
+  <path fill="var(--emblem-rim,#b5b8ad)" d="M186 9 246 113 242 117 186 19 101 166 97 164ZM277 168 365 318H7L60 226 64 229 16 313H356L273 172Z"/>
+  <!-- Faceted head, dorsal blade and split tail cross the interrupted frame. -->
+  <path fill="var(--emblem-whale,#e1e4dc)" fill-rule="evenodd" d="M61 190 79 158 107 139 141 132 164 140 185 84 200 145 223 165 240 158 246 138 230 107 260 121 289 107 282 139 263 157 255 186 233 214 202 236 221 248 190 243 176 247 143 245 111 235 83 216ZM73 187 105 181 129 188 154 210 178 235 151 232 129 214 103 201 82 198ZM139 163 146 165 145 171 138 168ZM184 105 181 138 190 149 187 126Z"/>
+  <path fill="var(--emblem-facet,#adb5a9)" d="M107 139 141 132 164 140 200 145 223 165 205 174 176 155 140 146Z"/>
+</svg>
