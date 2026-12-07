@@ -96,7 +96,8 @@ function mount(options={}){
   root.innerHTML=`<div class="wake-stage"><canvas aria-hidden="true"></canvas><div class="wake-title"><h1></h1><img class="wake-title-art" alt=""><div class="wake-english"></div></div><div class="wake-start-group"><button class="wake-start" type="button"></button></div><div class="wake-node-panel"></div><div class="wake-node"><small>终端</small><div class="wake-node-name">DSH</div><div class="wake-node-number"><sup>#</sup>0</div></div><svg class="wake-progress-track" viewBox="0 0 1920 960" aria-hidden="true"><path class="wake-progress-line"/></svg><svg class="wake-progress" viewBox="0 0 1920 960" aria-label="连接进度"><text class="wake-percent-right" y="531"></text><text class="wake-percent-center" x="960" y="531"></text></svg><div class="wake-connection"></div><div class="wake-footer"><img class="wake-footer-brand" alt="DeepSeek"><span class="wake-copyright">©DEEPSEEK. All rights reserved</span><span class="wake-footer-version"></span></div><div class="wake-info"><img class="wake-info-logo" alt=""><div class="wake-info-wordmark"></div><div class="wake-info-caption">©DEEPSEEK. All rights reserved</div></div><div class="wake-skip">ESC / 跳过</div></div>`;
 
   const $=s=>root.querySelector(s),stage=$('.wake-stage'),canvas=$('canvas');
-  // Scene uses uniform design-space scaling; HUD uses the actual CSS viewport.
+  // Scene uses uniform design-space scaling; canvas and HUD cover the viewport.
+  root.prepend(canvas);
   for(const selector of ['.wake-progress-track','.wake-progress','.wake-connection','.wake-footer','.wake-skip','.wake-info-caption'])root.append($(selector));
   const header=document.createElement('div');header.className='wake-header';header.setAttribute('aria-hidden','true');root.append(header);
   const titlebar=document.createElement('div');titlebar.className='wake-titlebar';titlebar.setAttribute('aria-hidden','true');titlebar.innerHTML='<div class="wake-drag-area"></div>';root.append(titlebar);
@@ -115,7 +116,7 @@ function mount(options={}){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const rate=reduced?4:1,exitStart=6.95+config.infoHoldSeconds*rate;
   let time=-1,idleTime=0,last=performance.now(),raf=0,done=false,visible=false,state='WAIT_VISIBLE',exitReason=null,lease=0,claimRequest=null,visibilityEpoch=0,ready=false;
-  let snapshot={},drawCount=0,frameDurations=[],padX=0,padY=0,rasterScale=1,layout;
+  let snapshot={},drawCount=0,frameDurations=[],canvasBounds,hudScale,layout;
   const controller={mesh,root,start,dispose:()=>finish('dispose'),snapshot:()=>({...snapshot,state,exitReason,done,drawCount,visible,frameDurations:[...frameDurations],layout:{...layout},audio:audio.snapshot()}),seek:config.manual?(t=>{time=t;render();}):undefined};
   global.DeepSeekWake.active=controller;
   function finish(reason){
@@ -176,24 +177,35 @@ function mount(options={}){
   }
   function resize(){
     const bounds=root.getBoundingClientRect(),viewWidth=bounds.width,viewHeight=bounds.height;
-    const scale=Math.min(Math.max(viewWidth/1920,.48),viewHeight/960),dpr=Math.min(devicePixelRatio||1,2);
+    // A minimized viewport still needs a valid canvas transform and SVG viewBox.
+    const width=Math.max(1,viewWidth),height=Math.max(1,viewHeight),dpr=Math.min(devicePixelRatio||1,2);
     const controls=global.navigator.windowControlsOverlay;
     const area=controls?.visible?controls.getTitlebarAreaRect():null;
-    const titlebarHeight=area?.height||parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-windows-titlebar-height'))||40;
-    const safeX=Math.max(24,Math.min(40,viewWidth*.02)),footerHeight=Math.max(82,Math.min(118,viewHeight*.115));
-    const sceneTop=(viewHeight-960*scale)/2;
-    const progressY=Math.max(sceneTop+541*scale,sceneTop+621*scale+32);
+    const nativeTitlebarHeight=area?.height||parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-windows-titlebar-height'))||40;
+    const titlebarHeight=Math.min(nativeTitlebarHeight,height-1),contentHeight=height-titlebarHeight;
+    const headerBand=contentHeight*.12,headerHeight=titlebarHeight+headerBand;
+    const footerHeight=Math.min(Math.max(82,height*.115),118,contentHeight*.24);
+    const visualHeight=height-headerHeight-footerHeight;
+    const scale=Math.min(width/1920,visualHeight/960);
+    const sceneTop=headerHeight+(visualHeight-960*scale)/2,sceneLeft=(width-1920*scale)/2;
+    const safeX=Math.min(40,Math.max(12,viewWidth*.02),viewWidth*.05);
+    hudScale=Math.min(1,width/300,visualHeight/400);
+    // Leave room below the settled mesh for both the percentage and the status line.
+    const progressY=sceneTop+788*scale+28*hudScale;
     layout={width:viewWidth,height:viewHeight,sceneScale:scale,safeX,centerX:viewWidth/2,progressY,titlebarHeight,footerHeight};
     root.style.setProperty('--safe-x',safeX+'px');root.style.setProperty('--scene-scale',scale);
+    root.style.setProperty('--hud-scale',hudScale);
+    root.style.setProperty('--footer-scale',Math.min(1,width/240,footerHeight/82));
     root.style.setProperty('--footer-height',footerHeight+'px');root.style.setProperty('--titlebar-height',titlebarHeight+'px');
-    root.style.setProperty('--header-height',(titlebarHeight+(viewHeight-titlebarHeight)*.12)+'px');
-    root.style.setProperty('--caption-controls-width',(area?viewWidth-area.x-area.width:160)+'px');
-    $('.wake-connection').style.top=Math.min(viewHeight-footerHeight-40,Math.max(sceneTop+769*scale,progressY+42))+'px';
-    for(const svg of [$('.wake-progress-track'),$('.wake-progress')])svg.setAttribute('viewBox','0 0 '+viewWidth+' '+viewHeight);
-    padX=(viewWidth/scale-1920)/2;padY=(viewHeight/scale-960)/2;rasterScale=scale*dpr;
-    stage.style.transform='scale('+scale+')';
-    canvas.style.left=-padX+'px';canvas.style.top=-padY+'px';canvas.style.width=viewWidth/scale+'px';canvas.style.height=viewHeight/scale+'px';
-    canvas.width=Math.round(viewWidth*dpr);canvas.height=Math.round(viewHeight*dpr);
+    root.style.setProperty('--header-height',headerHeight+'px');root.style.setProperty('--header-band',headerBand+'px');
+    const dragLeft=area?Math.min(viewWidth,area.x):0;
+    const dragWidth=area?Math.min(viewWidth-dragLeft,area.width):Math.max(0,viewWidth-160);
+    root.style.setProperty('--drag-left',dragLeft+'px');root.style.setProperty('--drag-width',dragWidth+'px');
+    $('.wake-connection').style.top=progressY+14*hudScale+'px';
+    for(const svg of [$('.wake-progress-track'),$('.wake-progress')])svg.setAttribute('viewBox','0 0 '+width+' '+height);
+    stage.style.transform='translateY('+((headerHeight-footerHeight)/2)+'px) scale('+scale+')';
+    canvasBounds={left:-sceneLeft/scale,top:-sceneTop/scale,width:width/scale,height:height/scale};
+    canvas.width=Math.max(1,Math.round(viewWidth*dpr));canvas.height=Math.max(1,Math.round(viewHeight*dpr));
     if(!done&&visible){try{render();}catch(error){fail(error);}}
   }
   function tick(){
@@ -219,20 +231,23 @@ function mount(options={}){
     $('.wake-start-group').style.opacity=buttonOpacity;$('.wake-start-group').style.pointerEvents=time<0?'auto':'none';
     $('.wake-node').style.opacity=hud*connectionOpacity;$('.wake-node-panel').style.opacity=hud*connectionOpacity;$('.wake-connection').style.opacity=hud*connectionOpacity;
     $('.wake-footer').style.opacity=(1-info)*connectionOpacity;$('.wake-info').style.opacity=info;$('.wake-skip').style.opacity=(1-info)*connectionOpacity;
-    const {width:vw,centerX,safeX,progressY}=layout;
-    const end=lerp(safeX,centerX,progress/100),trackOpacity=smooth((t-1.43)/.14)*connectionOpacity;
+    const {width:vw,centerX,progressY}=layout;
+    const end=centerX*progress/100,trackOpacity=smooth((t-1.43)/.14)*connectionOpacity;
     $('.wake-progress').style.opacity=trackOpacity;$('.wake-progress-track').style.opacity=trackOpacity;
-    $('.wake-progress-line').setAttribute('d','M'+safeX+' '+progressY+'H'+end+'M'+(vw-safeX)+' '+progressY+'H'+(vw-end));
-    for(const [selector,x]of [['.wake-percent-center',end],['.wake-percent-right',vw-end]]){
-      const text=$(selector);text.setAttribute('x',x);text.setAttribute('y',progressY-10);text.textContent=Math.floor(progress)+'%';
+    const track=progress===100 ? `M0 ${progressY}H${vw}` : `M0 ${progressY}H${end}M${vw} ${progressY}H${vw-end}`;
+    $('.wake-progress-line').setAttribute('d',track);
+    const inset=Math.min(centerX,28*hudScale),leftLabel=Math.max(inset,end);
+    const rightLabel=Math.min(vw-inset,Math.max(vw-end,leftLabel+50*hudScale));
+    for(const [selector,x]of [['.wake-percent-center',leftLabel],['.wake-percent-right',rightLabel]]){
+      const text=$(selector);text.setAttribute('x',x);text.setAttribute('y',progressY-10*hudScale);text.textContent=Math.floor(progress)+'%';
     }
     $('.wake-percent-right').style.opacity=1-smooth((progress-92)/4);
     root.style.setProperty('--wake-header-fill','linear-gradient(to bottom,rgba(7,5,9,'+lerp(.75,.86,dark)+') 55%,rgba(7,5,9,'+lerp(.54,.86,dark)+') calc(100% - 3px),rgba(7,5,9,'+lerp(.08,.86,dark)+') 100%)');
     root.style.setProperty('--wake-footer-fill',dark>.5?'#080609':'linear-gradient(#605e61,#414044 40%)');
     $('.wake-info-caption').style.opacity=info*.84;
     header.style.opacity=1-info;
-    ctx.setTransform(rasterScale,0,0,rasterScale,padX*rasterScale,padY*rasterScale);
-    const left=-padX,top=-padY,width=1920+2*padX,height=960+2*padY;
+    const {left,top,width,height}=canvasBounds,scaleX=canvas.width/width,scaleY=canvas.height/height;
+    ctx.setTransform(scaleX,0,0,scaleY,-left*scaleX,-top*scaleY);
     ctx.clearRect(left,top,width,height);
     ctx.save();ctx.beginPath();ctx.rect(left,top,width,height);ctx.clip();
     const channel=Math.round(lerp(238,24,dark));ctx.fillStyle=`rgb(${channel},${channel-2},${channel+1})`;ctx.fillRect(left,top,width,height);
@@ -267,7 +282,8 @@ function mount(options={}){
     if(connectionOpacity<1){ctx.fillStyle=`rgba(0,0,0,${1-connectionOpacity})`;ctx.fillRect(left,top,width,height);}
     if(info>0){
       ctx.globalAlpha=info;
-      const cover=Math.max(width/1920,height/960);ctx.drawImage(material.scene,960-960*cover,480-480*cover,1920*cover,960*cover);
+      const cover=Math.max(width/1920,height/960);
+      ctx.drawImage(material.scene,left+(width-1920*cover)/2,top+(height-960*cover)/2,1920*cover,960*cover);
       ctx.fillStyle='#171e1d55';ctx.beginPath();ctx.moveTo(664,400);ctx.lineTo(906,330);ctx.lineTo(906,470);ctx.lineTo(664,470);ctx.fill();
       ctx.strokeStyle='#f8f6ec99';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(94,454);ctx.lineTo(1390,454);ctx.moveTo(1332,220);ctx.lineTo(1332,715);ctx.moveTo(200,576);ctx.lineTo(760,576);ctx.moveTo(1130,225);ctx.lineTo(1600,225);ctx.stroke();
       ctx.fillStyle='#fffde9';for(let y=350;y<610;y+=50)for(let x=1060;x<1350;x+=54){const s=(x+y)%4===0?6:2.5;ctx.fillRect(x,y,s,s);}
@@ -287,7 +303,7 @@ function mount(options={}){
   if(config.hostBase)lease=setInterval(async()=>{
     try{const r=await fetch(config.hostBase+'/lease',{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(2000)])});if(r.status!==204)throw new Error('Host lease HTTP '+r.status);}catch(error){if(!done)fail(error);}
   },1000);
-  const resizeObserver=new ResizeObserver(resize);resizeObserver.observe(root);
+  const resizeObserver=new ResizeObserver(resize);resizeObserver.observe(root,{box:'device-pixel-content-box'});
   global.navigator.windowControlsOverlay?.addEventListener('geometrychange',resize);
   resize();visibility();return controller;
 }

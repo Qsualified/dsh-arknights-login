@@ -1,7 +1,7 @@
 #deepseek-wake{position:fixed;inset:0;z-index:2147483000;background:#050506;display:flex;align-items:center;justify-content:center;color:#eee;font-family:"Novecento Wide","Wake Geometric","Microsoft YaHei",sans-serif;font-synthesis:none;isolation:isolate;outline:none;overflow:hidden;touch-action:none}
 #deepseek-wake *{box-sizing:border-box}
-#deepseek-wake .wake-stage{position:relative;width:1920px;height:960px;flex:none;overflow:visible;transform-origin:center}
-#deepseek-wake canvas{position:absolute;inset:0;width:1920px;height:960px;z-index:0}
+#deepseek-wake .wake-stage{position:relative;width:1920px;height:960px;flex:none;overflow:visible;transform-origin:center;z-index:1}
+#deepseek-wake canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0}
 #deepseek-wake .wake-title{position:absolute;left:652px;top:307px;width:616px;height:290px;text-align:center;color:#191416;z-index:1}
 #deepseek-wake .wake-title-art{display:block;width:616px;height:262px;object-fit:contain}
 #deepseek-wake h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
@@ -20,32 +20,31 @@
 #deepseek-wake .wake-progress-track,#deepseek-wake .wake-progress{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible}
 #deepseek-wake .wake-progress-track{z-index:2}
 #deepseek-wake .wake-progress-track path{fill:none;stroke:#ffe452;stroke-width:2.3}
-#deepseek-wake .wake-progress text{fill:#ffea73;font:400 16px "Novecento Wide","Wake Geometric";letter-spacing:.1px;text-anchor:middle}
-#deepseek-wake .wake-connection{position:absolute;left:var(--safe-x);right:var(--safe-x);text-align:center;font:15px/24px Arial,"Microsoft YaHei",sans-serif;letter-spacing:.1px;pointer-events:none;z-index:5}
-#deepseek-wake .wake-footer{position:absolute;bottom:0;left:0;width:100%;height:var(--footer-height);padding:18px var(--safe-x);display:flex;align-items:center;gap:18px;background:var(--wake-footer-fill);color:#f0edef;pointer-events:none;z-index:5}
-#deepseek-wake .wake-footer-brand{width:clamp(180px,16vw,305px);height:auto;max-height:49px;object-fit:contain;filter:brightness(0) invert(1);opacity:.94}
-#deepseek-wake .wake-copyright{font:400 13px/19px Arial,sans-serif;letter-spacing:.1px;color:#e5e2e4;opacity:.84;white-space:nowrap}
+#deepseek-wake .wake-progress text{fill:#ffea73;font:400 calc(16px * var(--hud-scale)) "Novecento Wide","Wake Geometric";letter-spacing:calc(.1px * var(--hud-scale));text-anchor:middle}
+#deepseek-wake .wake-connection{position:absolute;left:var(--safe-x);right:var(--safe-x);text-align:center;font:calc(15px * var(--hud-scale))/calc(24px * var(--hud-scale)) Arial,"Microsoft YaHei",sans-serif;letter-spacing:calc(.1px * var(--hud-scale));pointer-events:none;z-index:5}
+#deepseek-wake .wake-footer{position:absolute;bottom:0;left:0;width:100%;height:var(--footer-height);padding:0 var(--safe-x);display:flex;align-items:center;gap:calc(18px * var(--footer-scale));background:var(--wake-footer-fill);color:#f0edef;pointer-events:none;z-index:5}
+#deepseek-wake .wake-footer-brand{width:clamp(180px,16vw,305px);height:auto;max-height:calc(49px * var(--footer-scale));object-fit:contain;filter:brightness(0) invert(1);opacity:.94}
+#deepseek-wake .wake-copyright{font:400 calc(13px * var(--footer-scale))/calc(19px * var(--footer-scale)) Arial,sans-serif;letter-spacing:.1px;color:#e5e2e4;opacity:.84;white-space:nowrap}
 #deepseek-wake .wake-info{position:absolute;inset:0;pointer-events:none;z-index:6}
 #deepseek-wake .wake-info-logo{position:absolute;left:774px;top:300px;width:372px;height:326px}
 #deepseek-wake .wake-info-wordmark{position:absolute;left:774px;top:565px;width:372px;text-align:center;font:400 27px/32px "Novecento Wide","Wake Geometric";letter-spacing:1.5px;color:#e1e4dc}
-#deepseek-wake .wake-info-caption{position:absolute;bottom:36px;left:var(--safe-x);right:var(--safe-x);text-align:center;font:400 14px/24px Arial,sans-serif;letter-spacing:.15px;color:#e6e4df;z-index:6;pointer-events:none}
-#deepseek-wake .wake-skip{position:absolute;right:var(--safe-x);top:calc(var(--titlebar-height) + 14px);font-size:13px;color:#b9b6b9;letter-spacing:1.4px;pointer-events:none;z-index:7}
+#deepseek-wake .wake-info-caption{position:absolute;bottom:calc(var(--footer-height) * .4);left:var(--safe-x);right:var(--safe-x);text-align:center;font:400 calc(14px * var(--footer-scale))/calc(24px * var(--footer-scale)) Arial,sans-serif;letter-spacing:calc(.15px * var(--footer-scale));color:#e6e4df;z-index:6;pointer-events:none}
+#deepseek-wake .wake-skip{position:absolute;right:var(--safe-x);top:calc(var(--titlebar-height) + min(14px, var(--header-band) * .2));font-size:min(13px,calc(var(--header-band) * .7),calc(10vw));line-height:1;color:#b9b6b9;letter-spacing:min(1.4px,calc(var(--header-band) * .07),1vw);pointer-events:none;z-index:7}
 #deepseek-wake .wake-header{position:absolute;inset:0 0 auto;height:var(--header-height);background:var(--wake-header-fill);pointer-events:none;z-index:1}
 #deepseek-wake .wake-titlebar{position:absolute;inset:0 0 auto;height:var(--titlebar-height);background:var(--dsw-specific-sidebar-fill,#fff);border-bottom:1px solid #8b8b902b;pointer-events:none;z-index:8}
-#deepseek-wake .wake-drag-area{height:100%;width:calc(100% - var(--caption-controls-width));-webkit-app-region:drag;app-region:drag}
+#deepseek-wake .wake-drag-area{height:100%;width:var(--drag-width);margin-left:var(--drag-left);-webkit-app-region:drag;app-region:drag}
 #deepseek-wake .wake-english::before,#deepseek-wake .wake-english::after{content:"";display:block;flex:none;width:13.5px;height:1.12px;background:currentColor}
-#deepseek-wake .wake-footer-version{margin-left:auto;font:400 14px/23px Arial,sans-serif;letter-spacing:.4px;opacity:.8;white-space:nowrap}
+#deepseek-wake .wake-footer-version{margin-left:auto;font:400 calc(14px * var(--footer-scale))/calc(23px * var(--footer-scale)) Arial,sans-serif;letter-spacing:calc(.4px * var(--footer-scale));opacity:.8;white-space:nowrap}
 #deepseek-wake .wake-node-panel{position:absolute;left:872px;top:320px;width:176px;height:301px;background:rgba(66,64,69,.42);pointer-events:none;z-index:2}
 
-#deepseek-wake .wake-stage{z-index:1}
-#deepseek-wake .wake-start-group{left:50%;width:max(284px,calc(170px / var(--scene-scale)));transform:translateX(-50%)}
-#deepseek-wake .wake-start{width:100%;height:max(95px,calc(49px / var(--scene-scale)));font-size:max(30px,calc(20px / var(--scene-scale)))}
-#deepseek-wake .wake-english{font-size:max(18.5px,calc(11.2px / var(--scene-scale)))}
+#deepseek-wake .wake-start-group{left:50%;width:max(284px,calc(170px * var(--hud-scale) / var(--scene-scale)));transform:translateX(-50%)}
+#deepseek-wake .wake-start{display:block;width:100%;height:max(95px,calc(49px * var(--hud-scale) / var(--scene-scale)));padding:0;font-size:max(30px,calc(20px * var(--hud-scale) / var(--scene-scale)))}
+#deepseek-wake .wake-english{left:50%;transform:translateX(-50%);width:max-content;min-width:273px;padding:0 12px;height:max(22.4px,calc(13px * var(--hud-scale) / var(--scene-scale)));font-size:max(18.5px,calc(11.2px * var(--hud-scale) / var(--scene-scale)));white-space:nowrap}
 @media(max-width:720px){
- #deepseek-wake .wake-footer{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding-top:12px;padding-bottom:12px}
- #deepseek-wake .wake-footer-brand{width:170px;max-height:30px}
- #deepseek-wake .wake-copyright{grid-column:1;grid-row:2;font-size:11px}
- #deepseek-wake .wake-footer-version{grid-column:2;grid-row:1;font-size:13px}
- #deepseek-wake .wake-connection{font-size:13px}
- #deepseek-wake .wake-progress text{font-size:14px}
+ #deepseek-wake .wake-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:calc(6px * var(--footer-scale)) calc(12px * var(--footer-scale))}
+ #deepseek-wake .wake-footer-brand{width:calc(170px * var(--footer-scale));max-width:100%;max-height:calc(30px * var(--footer-scale))}
+ #deepseek-wake .wake-copyright{grid-column:1;grid-row:2;font-size:calc(11px * var(--footer-scale));letter-spacing:calc(.1px * var(--footer-scale))}
+ #deepseek-wake .wake-footer-version{grid-column:2;grid-row:1;font-size:calc(13px * var(--footer-scale))}
+ #deepseek-wake .wake-connection{font-size:calc(13px * var(--hud-scale))}
+ #deepseek-wake .wake-progress text{font-size:calc(14px * var(--hud-scale))}
 }

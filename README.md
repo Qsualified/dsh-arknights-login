@@ -24,7 +24,7 @@
 
 ### 方式二：下载 `.tgz` 离线安装
 
-1. 前往 **[Releases](https://github.com/Qsualified/dsh-arknights-login/releases/tag/v1.7.4)** 下载 `dsh-deepseek-wake-1.7.4.tgz`（也可直接从仓库 [release/](release/) 获取）。
+1. 前往 **[Releases](https://github.com/Qsualified/dsh-arknights-login/releases/tag/v1.7.5)** 下载 `dsh-deepseek-wake-1.7.5.tgz`（也可直接从仓库 [release/](release/) 获取）。
 2. 打开 **DSH Desktop → 插件管理器 → 安装插件**，选择下载的 `.tgz` 文件。
 3. 启用 **`dsh-deepseek-wake`** 并按提示重启 DSH。
 
