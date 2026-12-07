@@ -1,5 +1,9 @@
 # DeepSeek Harness「开始唤醒」
 
+[![npm version](https://img.shields.io/npm/v/dsh-deepseek-wake)](https://www.npmjs.com/package/dsh-deepseek-wake)
+[![GitHub release](https://img.shields.io/github/v/release/Qsualified/dsh-arknights-login)](https://github.com/Qsualified/dsh-arknights-login/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 一款为 **DeepSeek Harness Desktop（DSH）** 打造的《明日方舟》风格启动动画插件：打开工作区时呈现「开始唤醒」欢迎界面、几何三角鲸鱼徽记、黄色线框球体进度动画与自定义启动语音/BGM，结束后平滑进入主界面。
 
 ![深度求索「开始唤醒」启动界面预览](docs/preview.png)
@@ -16,13 +20,20 @@
 
 ## 快速安装
 
-### 方式一：通过 Git 仓库地址安装（推荐）
+### 方式一：通过 npm 包安装（推荐）
+
+本插件已作为标准 DSH Bundle 发布至 npm：**[`dsh-deepseek-wake`](https://www.npmjs.com/package/dsh-deepseek-wake)**。
+
+1. 打开 **DSH Desktop → 插件管理器 → 安装插件**，填入包名 `dsh-deepseek-wake` 并确认安装。
+2. 在插件列表中打开 **`dsh-deepseek-wake`** 开关，按提示重启 DSH 即可生效。
+
+### 方式二：通过 Git 仓库地址安装
 
 1. 打开 **DSH Desktop → 插件管理器 → 安装插件 → 从 Git 仓库安装**。
 2. 填入仓库地址：`https://github.com/Qsualified/dsh-arknights-login` 并确认安装。
 3. 在插件列表中打开 **`dsh-deepseek-wake`** 开关，按提示重启 DSH 即可生效。
 
-### 方式二：下载 `.tgz` 离线安装
+### 方式三：下载 `.tgz` 离线安装
 
 1. 前往 **[Releases](https://github.com/Qsualified/dsh-arknights-login/releases/tag/v1.7.5)** 下载 `dsh-deepseek-wake-1.7.5.tgz`（也可直接从仓库 [release/](release/) 获取）。
 2. 打开 **DSH Desktop → 插件管理器 → 安装插件**，选择下载的 `.tgz` 文件。

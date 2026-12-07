@@ -15,6 +15,24 @@
     "README.md"
   ],
   "license": "MIT",
+  "author": "Qsualified",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "deepseek-harness",
+    "cordis",
+    "arknights",
+    "splash"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Qsualified/dsh-arknights-login.git"
+  },
+  "homepage": "https://github.com/Qsualified/dsh-arknights-login#readme",
+  "bugs": {
+    "url": "https://github.com/Qsualified/dsh-arknights-login/issues"
+  },
   "engines": {
     "node": ">=20"
   },

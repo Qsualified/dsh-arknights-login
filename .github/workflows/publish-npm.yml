@@ -1,0 +1,106 @@
+name: Publish DSH Bundle to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run pnpm publish --dry-run without uploading to npm"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-npm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build & Publish dsh-deepseek-wake
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Rebuild prebuilt offline assets
+        run: node build-assets.cjs
+
+      - name: Validate DSH Bundle manifest and JS syntax
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          node --check plugin/index.js
+          node --check plugin/assets.js
+          node --check plugin/overlay.js
+          node --check plugin/audio.js
+          node --check plugin/audio-catalog.js
+          node --check plugin/media.js
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const pkg = JSON.parse(fs.readFileSync('plugin/package.json', 'utf8'));
+          if (pkg.name !== 'dsh-deepseek-wake') throw new Error('Unexpected package name: ' + pkg.name);
+          if (!pkg.dsh?.bundle?.patch) throw new Error('Missing dsh.bundle.patch in plugin/package.json');
+          const patchPath = 'plugin/' + pkg.dsh.bundle.patch.replace(/^\.\//, '');
+          if (!fs.existsSync(patchPath)) throw new Error('Missing cordis patch file: ' + patchPath);
+          if (pkg.scripts && Object.keys(pkg.scripts).length) throw new Error('plugin/package.json must not declare scripts');
+          if (pkg.dependencies && Object.keys(pkg.dependencies).length) throw new Error('plugin/package.json must not declare dependencies');
+          const tag = process.env.RELEASE_TAG;
+          if (tag && tag !== 'v' + pkg.version) {
+            throw new Error(`Release tag ${tag} does not match plugin/package.json version ${pkg.version}`);
+          }
+          console.log(`Validated DSH Bundle: ${pkg.name}@${pkg.version}`);
+          EOF
+
+      - name: Check whether version is already published on npm
+        id: check
+        run: |
+          PKG_NAME=$(node -p "require('./plugin/package.json').name")
+          PKG_VERSION=$(node -p "require('./plugin/package.json').version")
+          echo "name=$PKG_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          if npm view "${PKG_NAME}@${PKG_VERSION}" version >/dev/null 2>&1; then
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+            echo "${PKG_NAME}@${PKG_VERSION} is already published on npm."
+          else
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure optional NPM_TOKEN fallback
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > ~/.npmrc
+            echo "Configured npm auth from NPM_TOKEN secret."
+          else
+            echo "No NPM_TOKEN secret set; using npm OIDC Trusted Publishing."
+          fi
+
+      - name: Dry-run pnpm pack
+        working-directory: plugin
+        run: pnpm pack --dry-run
+
+      - name: Publish to npm with pnpm (dry-run)
+        if: ${{ inputs.dry_run == true }}
+        working-directory: plugin
+        run: pnpm publish --access public --no-git-checks --dry-run
+
+      - name: Publish to npm with pnpm
+        if: ${{ inputs.dry_run != true && steps.check.outputs.already_published != 'true' }}
+        working-directory: plugin
+        run: pnpm publish --access public --no-git-checks --provenance
