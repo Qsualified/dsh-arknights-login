@@ -26,7 +26,8 @@ export function scanMedia(config,base,warn){
         const value=values[key];if(typeof value!==typeof defaults[key]||(typeof value==='number'&&(!Number.isFinite(value)||value<0||(/Volume$/.test(key)&&value>1))))throw Error('Invalid audio setting '+key);
       }
       if(values.bgmFile!==undefined&&(typeof values.bgmFile!=='string'||basename(values.bgmFile)!==values.bgmFile||/[\\/]/.test(values.bgmFile)))throw Error('bgmFile must be a filename inside the media directory');
-      Object.assign(settings,Object.fromEntries([...Object.keys(defaults),'bgmFile'].filter(k=>values[k]!==undefined).map(k=>[k,values[k]])));
+      if(values.userName!==undefined&&(typeof values.userName!=='string'||values.userName.length>40))throw Error('userName must be a string of at most 40 characters');
+      Object.assign(settings,Object.fromEntries([...Object.keys(defaults),'bgmFile','userName'].filter(k=>values[k]!==undefined).map(k=>[k,values[k]])));
     }catch(error){if(error.code!=='ENOENT')warn('Audio settings ignored: '+error.message);}
     const add=(file,role)=>{
       const info=lstatSync(file),canonical=realpathSync(file),mime=types[extname(file).toLowerCase()];

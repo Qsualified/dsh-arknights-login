@@ -16,7 +16,7 @@ MIT 许可证**仅适用于上述本项目代码与自制资源**，不替代或
 - **`assets/Montserrat-Regular.ttf`**
   - 字体：Montserrat（© The Montserrat Project Authors / Julieta Ulanovsky）
   - 许可证：**SIL Open Font License 1.1**，完整许可全文见 `assets/Montserrat-OFL.txt`，上游仓库：<https://github.com/JulietaUla/Montserrat>。
-  - 样式中按 `"Novecento Wide", "Wake Geometric"` 顺序回退：如用户本机已自行安装 `Novecento Wide` 则优先使用本机字体，否则使用内置的开源 Montserrat 字体。本仓库不分发 `Novecento Wide` 商业字体文件。
+  - 英文和数字优先使用本机 Bender，缺少时使用内置的 Montserrat（样式名称为 `Wake Geometric`）。中文使用本机思源黑体或 Noto Sans SC，再回退到微软雅黑等系统无衬线字体。Bender 与中文字体均通过系统字体名称引用，安装包只随附上述 Montserrat 字体与许可。
 
 ## 3. 第三方品牌与角色素材
 

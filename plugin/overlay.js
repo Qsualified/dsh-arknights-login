@@ -37,21 +37,47 @@ function makeMesh(){
   triangles.forEach((face,index)=>{for(let j=0;j<3;j++){const key=[face[j],face[(j+1)%3]].sort((a,b)=>a-b).join(":");if(!adjacency.has(key))adjacency.set(key,[]);adjacency.get(key).push(index);}});
   const used=new Set();let flips=0;
   for(const [key,pair]of adjacency){
-    if(flips===10)break;
-    if(random()<.78||pair.some(index=>used.has(index)))continue;
+    if(flips===5)break;
+    if(random()<.82||pair.some(index=>used.has(index)))continue;
     const [a,b]=key.split(":").map(Number),c=triangles[pair[0]].find(v=>v!==a&&v!==b),d=triangles[pair[1]].find(v=>v!==a&&v!==b);
     if(adjacency.has([c,d].sort((a,b)=>a-b).join(":")))continue;
     triangles[pair[0]]=[c,d,a];triangles[pair[1]]=[d,c,b];pair.forEach(index=>used.add(index));flips++;
   }
   for(let i=0;i<vertices.length;i++){
-    const length=Math.hypot(...vertices[i]),unit=vertices[i].map(v=>v/length),radial=.85+random()*.29;
-    vertices[i]=Object.freeze(unit.map((v,axis)=>v*radial*(axis===1?1.035:1)+(random()-.5)*.16));
+    const length=Math.hypot(...vertices[i]),unit=vertices[i].map(v=>v/length),radial=.965+random()*.065;
+    vertices[i]=Object.freeze(unit.map(v=>v*radial+(random()-.5)*.03));
   }
   const edges=new Map();
   for(const f of triangles)for(let i=0;i<3;i++){
     const pair=[f[i],f[(i+1)%3]].sort((a,b)=>a-b);edges.set(pair.join(':'),Object.freeze(pair));
   }
   return Object.freeze({id:'wake-mesh-14021-v3',vertices:Object.freeze(vertices),edges:Object.freeze([...edges.values()])});
+}
+function makeParticles(){
+  // Focused central rising particle column (~54 particles) matching 30fps reference density & 260-650 px/s velocity.
+  let seed=31907;
+  const random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
+  const list=[];
+  for(let i=0;i<54;i++){
+    const hero=i<12;
+    const spread=(random()+random()-1)*(hero?310:340);
+    list.push(Object.freeze({
+      bx:960+spread,
+      y0:random(),
+      vy:hero?340+random()*210:250+random()*270,
+      sway:1.5+random()*4.5,
+      freq:.8+random()*1.0,
+      phase:random()*Math.PI*2,
+      rot:random()*Math.PI*2,
+      spin:(random()-.5)*(hero?2.6:1.2),
+      rx:hero?2.2+random()*1.7:1.0+random()*1.3,
+      ry:hero?1.2+random()*1.0:1.0+random()*1.3,
+      alpha:hero?.76+random()*.24:.30+random()*.55,
+      warm:random()<.18,
+      hero
+    }));
+  }
+  return Object.freeze(list);
 }
 function makeMaterial(){
   const scene=document.createElement('canvas');scene.width=1920;scene.height=960;
@@ -85,31 +111,76 @@ function makeMaterial(){
   g.putImageData(pixels,0,0);c.globalAlpha=.18;c.fillStyle=c.createPattern(grain,'repeat');c.fillRect(0,0,1920,960);
   return {scene,grain};
 }
+const TIPS=Object.freeze([
+  '终端提示 · 提问时把文件名和报错贴全，比让模型盲猜十轮省理智多了。',
+  '终端提示 · 复杂重构先拆成小步验证，一步到位往往容易把“源石电路”干冒烟。',
+  '终端提示 · 随时按 Esc 可直接跳过唤醒动画，赶工的时候不必和球体客气。',
+  '终端提示 · 告诉终端“改完怎么验收”，往往比写三百字背景更管用。',
+  '终端提示 · 觉得回答跑偏了？早点打断纠偏，别等上下文塞满才想起撤退。',
+  '终端提示 · 同一份代码改三遍还不稳时，先跑一次最小复现，真相常藏在第一行堆栈里。',
+  '终端提示 · 备份 Profile 和 Git 提交是博士最后的理智防线，大改前记得先存个档。',
+  '终端提示 · 把你的自定义语音和 BGM 放进媒体目录，每次开机都有不一样的唤醒仪式感。',
+  '终端提示 · 遇到玄学 Bug 先别怀疑宇宙，八成是缓存、路径或者少了一个分号。',
+  '终端提示 · 需求越明确，代理越省心——比如顺手写明“别动这个文件”。',
+  '终端提示 · 任务卡壳时换个角度切入，有时候删掉多余的代码比继续堆补丁更快。',
+  '终端提示 · 理智归零前记得喝口水，剩下的杂活可以放心交给 DeepSeek Harness。'
+]);
+function pickTip(customTip){
+  if(typeof customTip==='string'&&customTip.trim())return customTip.trim();
+  const key='deepseek-wake:last-tip';
+  let lastIndex=-1;
+  try{const saved=localStorage.getItem(key);if(saved!==null)lastIndex=Number(saved);}catch{}
+  let index=Math.floor(Math.random()*TIPS.length);
+  if(TIPS.length>1&&index===lastIndex)index=(index+1+Math.floor(Math.random()*(TIPS.length-1)))%TIPS.length;
+  try{localStorage.setItem(key,String(index));}catch{}
+  return TIPS[index];
+}
 function mount(options={}){
   if(document.getElementById('deepseek-wake'))return global.DeepSeekWake.active;
-  const config={brandCN:'深度求索',brandEN:'DEEPSEEK',startText:'开始唤醒',infoHoldSeconds:2.4,...global.DeepSeekWakeAudio.defaults,...options};
+  const config={brandCN:'深度求索',brandEN:'DEEPSEEK',startText:'开始唤醒',userName:'',infoHoldSeconds:2.4,...global.DeepSeekWakeAudio.defaults,...options};
   if(typeof config.infoHoldSeconds!=='number'||!Number.isFinite(config.infoHoldSeconds)||config.infoHoldSeconds<0)throw new TypeError('DeepSeek Wake: infoHoldSeconds must be a finite nonnegative number');
   global.DeepSeekWakeAudio.settings(config);
   const storageKey='deepseek-wake:'+config.runId;
   if(config.runId && sessionStorage.getItem(storageKey)) return null;
+  const activeTip=pickTip(config.tip);
+  const userName=typeof config.userName==='string'?config.userName.trim():'';
   const root=document.createElement('div');root.id='deepseek-wake';root.tabIndex=-1;root.style.visibility='hidden';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label',config.brandCN+' · 启动动画');
-  root.innerHTML=`<div class="wake-stage"><canvas aria-hidden="true"></canvas><div class="wake-title"><h1></h1><img class="wake-title-art" alt=""><div class="wake-english"></div></div><div class="wake-start-group"><button class="wake-start" type="button"></button></div><div class="wake-node-panel"></div><div class="wake-node"><small>终端</small><div class="wake-node-name">DSH</div><div class="wake-node-number"><sup>#</sup>0</div></div><svg class="wake-progress-track" viewBox="0 0 1920 960" aria-hidden="true"><path class="wake-progress-line"/></svg><svg class="wake-progress" viewBox="0 0 1920 960" aria-label="连接进度"><text class="wake-percent-right" y="531"></text><text class="wake-percent-center" x="960" y="531"></text></svg><div class="wake-connection"></div><div class="wake-footer"><img class="wake-footer-brand" alt="DeepSeek"><span class="wake-copyright">©DEEPSEEK. All rights reserved</span><span class="wake-footer-version"></span></div><div class="wake-info"><img class="wake-info-logo" alt=""><div class="wake-info-wordmark"></div><div class="wake-info-caption">©DEEPSEEK. All rights reserved</div></div><div class="wake-skip">ESC / 跳过</div></div>`;
+  root.innerHTML=`
+    <canvas aria-hidden="true"></canvas>
+    <div class="wake-stage"><div class="wake-scene">
+      <div class="wake-title"><h1></h1><img class="wake-title-art" alt=""><div class="wake-english"></div></div>
+      <div class="wake-start-group"><button class="wake-start" type="button"></button><div class="wake-user"><span class="wake-user-tag">用户</span><span class="wake-user-name"></span></div></div>
+      <div class="wake-node-panel"></div>
+      <svg class="wake-progress-track" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+        <path class="wake-progress-line"/>
+      </svg>
+      <div class="wake-node"><small>终端</small><div class="wake-node-name">DSH</div><div class="wake-node-number"><sup>#</sup>0</div></div>
+      <div class="wake-info"><img class="wake-info-logo" alt=""><div class="wake-info-wordmark"></div></div>
+    </div></div>
+    <svg class="wake-progress" viewBox="0 0 1920 960" aria-label="连接进度">
+      <text class="wake-percent-right"></text><text class="wake-percent-center"></text>
+    </svg>
+    <div class="wake-connection"></div>
+    <div class="wake-footer"><img class="wake-footer-brand" alt="DeepSeek"><span class="wake-copyright">©DEEPSEEK. All rights reserved</span><span class="wake-footer-version"></span></div>
+    <div class="wake-info-caption"><p class="wake-tip"></p><small>©DEEPSEEK. All rights reserved</small></div>
+    <div class="wake-skip">ESC / 跳过</div>`;
 
   const $=s=>root.querySelector(s),stage=$('.wake-stage'),canvas=$('canvas');
-  // Scene uses uniform design-space scaling; canvas and HUD cover the viewport.
-  root.prepend(canvas);
-  for(const selector of ['.wake-progress-track','.wake-progress','.wake-connection','.wake-footer','.wake-skip','.wake-info-caption'])root.append($(selector));
   const header=document.createElement('div');header.className='wake-header';header.setAttribute('aria-hidden','true');root.append(header);
   const titlebar=document.createElement('div');titlebar.className='wake-titlebar';titlebar.setAttribute('aria-hidden','true');titlebar.innerHTML='<div class="wake-drag-area"></div>';root.append(titlebar);
   $('h1').textContent=config.brandCN;$('.wake-title-art').src=assets.title;
   if(config.brandCN!=='深度求索')$('.wake-title').classList.add('custom');
+  root.style.setProperty('--title-size',Math.min(136,1600/Array.from(config.brandCN).length)+'px');
   $('.wake-english').textContent=config.brandEN;$('.wake-start').textContent=config.startText;
+  if(userName){$('.wake-user-name').textContent=userName;}else{$('.wake-user').hidden=true;}
+  $('.wake-tip').textContent=activeTip;
   $('.wake-footer-brand').src=assets.logo;$('.wake-info-logo').src=assets.badge;$('.wake-info-wordmark').textContent=config.brandEN;$('.wake-footer-version').textContent='Ver.'+assets.version;
   $('.wake-connection').textContent='正在尝试与 DeepSeek Harness™ 取得连接';
   document.body.append(root);
   const ctx=canvas.getContext('2d');
   if(!ctx){root.remove();throw new Error('DeepSeek Wake: Canvas 2D unavailable');}
   const mesh=makeMesh(); // The same object is retained by every IDLE / DROP / CONNECTING frame.
+  const particles=makeParticles();
   const previousFocus=document.activeElement;
   const material=makeMaterial();
   const audio=global.DeepSeekWakeAudio.create(config);
@@ -117,7 +188,7 @@ function mount(options={}){
   const rate=reduced?4:1,exitStart=6.95+config.infoHoldSeconds*rate;
   let time=-1,idleTime=0,last=performance.now(),raf=0,done=false,visible=false,state='WAIT_VISIBLE',exitReason=null,lease=0,claimRequest=null,visibilityEpoch=0,ready=false;
   let snapshot={},drawCount=0,frameDurations=[],canvasBounds,hudScale,layout;
-  const controller={mesh,root,start,dispose:()=>finish('dispose'),snapshot:()=>({...snapshot,state,exitReason,done,drawCount,visible,frameDurations:[...frameDurations],layout:{...layout},audio:audio.snapshot()}),seek:config.manual?(t=>{time=t;render();}):undefined};
+  const controller={mesh,root,start,dispose:()=>finish('dispose'),snapshot:()=>({...snapshot,state,exitReason,done,drawCount,visible,userName,tip:activeTip,frameDurations:[...frameDurations],layout:{...layout},audio:audio.snapshot()}),seek:config.manual?(t=>{time=t;render();}):undefined};
   global.DeepSeekWake.active=controller;
   function finish(reason){
     if(done)return;
@@ -183,15 +254,18 @@ function mount(options={}){
     const area=controls?.visible?controls.getTitlebarAreaRect():null;
     const nativeTitlebarHeight=area?.height||parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-windows-titlebar-height'))||40;
     const titlebarHeight=Math.min(nativeTitlebarHeight,height-1),contentHeight=height-titlebarHeight;
-    const headerBand=contentHeight*.12,headerHeight=titlebarHeight+headerBand;
-    const footerHeight=Math.min(Math.max(82,height*.115),118,contentHeight*.24);
+    const headerBand=contentHeight*(102/920),headerHeight=titlebarHeight+headerBand;
+    const footerHeight=Math.min(Math.max(82,height*142/960),160,contentHeight*.24);
     const visualHeight=height-headerHeight-footerHeight;
-    const scale=Math.min(width/1920,visualHeight/960);
+    // In the reference, rows 142–817 form the central, unobscured scene.
+    const scale=Math.min(width/1920,visualHeight/676);
     const sceneTop=headerHeight+(visualHeight-960*scale)/2,sceneLeft=(width-1920*scale)/2;
     const safeX=Math.min(40,Math.max(12,viewWidth*.02),viewWidth*.05);
     hudScale=Math.min(1,width/300,visualHeight/400);
-    // Leave room below the settled mesh for both the percentage and the status line.
-    const progressY=sceneTop+788*scale+28*hudScale;
+    // The four-pixel scan line is centered between reference rows 541 and 542.
+    const trackY=541.5,progressY=sceneTop+trackY*scale;
+    root.style.setProperty('--track-y',trackY+'px');
+    root.style.setProperty('--track-width',width/scale+'px');
     layout={width:viewWidth,height:viewHeight,sceneScale:scale,safeX,centerX:viewWidth/2,progressY,titlebarHeight,footerHeight};
     root.style.setProperty('--safe-x',safeX+'px');root.style.setProperty('--scene-scale',scale);
     root.style.setProperty('--hud-scale',hudScale);
@@ -201,8 +275,7 @@ function mount(options={}){
     const dragLeft=area?Math.min(viewWidth,area.x):0;
     const dragWidth=area?Math.min(viewWidth-dragLeft,area.width):Math.max(0,viewWidth-160);
     root.style.setProperty('--drag-left',dragLeft+'px');root.style.setProperty('--drag-width',dragWidth+'px');
-    $('.wake-connection').style.top=progressY+14*hudScale+'px';
-    for(const svg of [$('.wake-progress-track'),$('.wake-progress')])svg.setAttribute('viewBox','0 0 '+width+' '+height);
+    $('.wake-progress').setAttribute('viewBox','0 0 '+width+' '+height);
     stage.style.transform='translateY('+((headerHeight-footerHeight)/2)+'px) scale('+scale+')';
     canvasBounds={left:-sceneLeft/scale,top:-sceneTop/scale,width:width/scale,height:height/scale};
     canvas.width=Math.max(1,Math.round(viewWidth*dpr));canvas.height=Math.max(1,Math.round(viewHeight*dpr));
@@ -220,13 +293,13 @@ function mount(options={}){
   function render(){
     const begin=performance.now(),t=time<0?0:time;
     const drop=curve(t,[[0,0],[.43,0],[.63,.13],[.83,.45],[1.03,.76],[1.23,.96],[1.43,1]]);
-    const cy=lerp(-290,480,drop),radius=curve(t,[[0,550],[.43,550],[.63,475],[.83,400],[1.03,290],[1.23,247],[1.43,245]]);
+    const cy=lerp(-290,480,drop),radius=curve(t,[[0,550],[.43,550],[.63,475],[.83,400],[1.03,295],[1.23,254],[1.43,252]]);
     const rotation=.27+(reduced?0:idleTime*.04+t*.18+drop*.45);
     const dark=smooth((t-.39)/.22),buttonOpacity=time<0?1:1-smooth(t/.33),titleOpacity=1-smooth((t-.40)/.25);
     const hud=smooth((t-.62)/.28),progress=100*clamp((t-1.43)/4.4);
     const connectionOpacity=1-smooth((t-6.43)/.22),info=smooth((t-6.67)/.28),opacity=1-smooth((t-exitStart)/.4);
     state=time<0?'IDLE':t<.43?'CLICK_FEEDBACK':t<1.43?'TRANSITION_DROP':t<6.43?'CONNECTING':t<6.67?'COMPLETE_OUT':t<exitStart?'INFO_CARD':'EXITING';
-    snapshot={time,cy,radius,rotation,drop,progress,node:0,meshId:mesh.id,vertexCount:mesh.vertices.length,edgeCount:mesh.edges.length,dark,opacity,reduced,infoHoldSeconds:config.infoHoldSeconds,exitStart};
+    snapshot={time,cy,radius,rotation,drop,progress,node:0,meshId:mesh.id,vertexCount:mesh.vertices.length,edgeCount:mesh.edges.length,dark,opacity,reduced,infoHoldSeconds:config.infoHoldSeconds,exitStart,userName,tip:activeTip};
     root.style.opacity=opacity;$('.wake-title').style.opacity=titleOpacity*connectionOpacity;
     $('.wake-start-group').style.opacity=buttonOpacity;$('.wake-start-group').style.pointerEvents=time<0?'auto':'none';
     $('.wake-node').style.opacity=hud*connectionOpacity;$('.wake-node-panel').style.opacity=hud*connectionOpacity;$('.wake-connection').style.opacity=hud*connectionOpacity;
@@ -234,17 +307,21 @@ function mount(options={}){
     const {width:vw,centerX,progressY}=layout;
     const end=centerX*progress/100,trackOpacity=smooth((t-1.43)/.14)*connectionOpacity;
     $('.wake-progress').style.opacity=trackOpacity;$('.wake-progress-track').style.opacity=trackOpacity;
-    const track=progress===100 ? `M0 ${progressY}H${vw}` : `M0 ${progressY}H${end}M${vw} ${progressY}H${vw-end}`;
+    // The track spans the viewport but shares the panel's stacking context.
+    const half=progress/2;
+    const track=progress===100?'M0 .5H100':'M0 .5H'+half+'M100 .5H'+(100-half);
     $('.wake-progress-line').setAttribute('d',track);
-    const inset=Math.min(centerX,28*hudScale),leftLabel=Math.max(inset,end);
-    const rightLabel=Math.min(vw-inset,Math.max(vw-end,leftLabel+50*hudScale));
+    const inset=Math.min(centerX,27*hudScale);
+    const leftLabel=Math.max(inset,end),rightLabel=vw-leftLabel;
+    // Small scenes have insufficient space between #0 and the line for a HUD-sized label.
+    const labelY=progressY+(layout.sceneScale < .75*hudScale ? 18 : -8)*hudScale;
     for(const [selector,x]of [['.wake-percent-center',leftLabel],['.wake-percent-right',rightLabel]]){
-      const text=$(selector);text.setAttribute('x',x);text.setAttribute('y',progressY-10*hudScale);text.textContent=Math.floor(progress)+'%';
+      const text=$(selector);text.setAttribute('x',x);text.setAttribute('y',labelY);text.textContent=Math.floor(progress)+'%';
     }
-    $('.wake-percent-right').style.opacity=1-smooth((progress-92)/4);
+    $('.wake-percent-right').style.opacity=smooth(((rightLabel-leftLabel)/hudScale-42)/14);
     root.style.setProperty('--wake-header-fill','linear-gradient(to bottom,rgba(7,5,9,'+lerp(.75,.86,dark)+') 55%,rgba(7,5,9,'+lerp(.54,.86,dark)+') calc(100% - 3px),rgba(7,5,9,'+lerp(.08,.86,dark)+') 100%)');
     root.style.setProperty('--wake-footer-fill',dark>.5?'#080609':'linear-gradient(#605e61,#414044 40%)');
-    $('.wake-info-caption').style.opacity=info*.84;
+    $('.wake-info-caption').style.opacity=info;
     header.style.opacity=1-info;
     const {left,top,width,height}=canvasBounds,scaleX=canvas.width/width,scaleY=canvas.height/height;
     ctx.setTransform(scaleX,0,0,scaleY,-left*scaleX,-top*scaleY);
@@ -254,13 +331,13 @@ function mount(options={}){
     ctx.globalAlpha=connectionOpacity;
     const light=ctx.createRadialGradient(960,140,0,960,140,650);
     light.addColorStop(0,dark>.5?'#9daeba65':'#74808b38');light.addColorStop(1,'#00000000');ctx.fillStyle=light;ctx.fillRect(left,top,width,height);
-    ctx.save();ctx.globalAlpha=lerp(.15,.075,dark);ctx.filter=dark>.5?'none':'brightness(0)';ctx.drawImage(assets.images.badgeBackdrop,lerp(732.5,750,dark),lerp(137,158,dark),lerp(455,420,dark),lerp(398.67,368,dark));ctx.restore();
+    ctx.save();ctx.globalAlpha=lerp(.82,.11,dark)*connectionOpacity;ctx.drawImage(assets.images.badgeBackdrop,lerp(732.5,750,dark),lerp(137,158,dark),lerp(455,420,dark),lerp(398.67,368,dark));ctx.restore();
     ctx.save();ctx.globalAlpha=.09;ctx.fillStyle=ctx.createPattern(material.grain,'repeat');ctx.fillRect(left,top,width,height);ctx.restore();
     ctx.save();
     // Project the persistent mesh. No topology replacement, second sphere or opacity switch.
     const ry=rotation,rx=.22+drop*.36+(reduced?0:Math.sin((idleTime+t)*.1)*.05),rz=-.13+drop*.12;
     const projected=mesh.vertices.map(([vx,vy,vz],i)=>{
-      const phase=idleTime+t,wave=reduced?0:.022*Math.sin(phase*.72+i*1.73)+.012*Math.sin(phase*.39-i*.91);
+      const phase=idleTime+t,wave=reduced?0:.008*Math.sin(phase*.72+i*1.73)+.005*Math.sin(phase*.39-i*.91);
       const x=vx*(1+wave),y=vy*(1-wave*.6),z=vz*(1+wave*.8);
       const a=x*Math.cos(ry)+z*Math.sin(ry),b=-x*Math.sin(ry)+z*Math.cos(ry);
       const c=y*Math.cos(rx)-b*Math.sin(rx),d=y*Math.sin(rx)+b*Math.cos(rx);
@@ -274,9 +351,32 @@ function mount(options={}){
     }
     for(let i=0;i<projected.length;i++){const [x,y,z]=projected[i];if(z>.08&&i%3===0){ctx.fillStyle='#f2d439';ctx.beginPath();ctx.arc(x,y,3.5,0,Math.PI*2);ctx.fill();}}
     ctx.restore();
-    for(let i=0;i<52;i++){
-      const x=130+((i*397.7)%1640),y=40+((i*97.3+(idleTime+t)*(reduced?0:7)*(1+i%3))%740);
-      ctx.fillStyle=`rgba(255,255,255,${.08+(i%7)/40})`;ctx.fillRect(x,y,i%6===0?3:1.4,i%6===0?5:1.4);
+    const motion=reduced?0:idleTime+t;
+    const surge=Math.max(0,t-.4),ramp=surge<.3?(surge*surge)/.6:surge-.15;
+    const particlePhase=reduced?0:idleTime+t+.22*ramp;
+    const stretch=1.1+dark*.22;
+    for(let i=0;i<particles.length;i++){
+      const p=particles[i],span=800;
+      const life=((p.y0+particlePhase*p.vy/span)%1+1)%1;
+      const fade=smooth(life/.10)*smooth((1-life)/.14);
+      if(fade<=.01)continue;
+      const twinkle=.82+.18*Math.sin(motion*3.5+p.phase);
+      const fan=(p.bx-960)*.42*life;
+      const px=p.bx+fan+Math.sin(motion*p.freq+p.phase)*p.sway;
+      const py=870-life*span;
+      const a=p.alpha*fade*twinkle*lerp(p.hero?.96:.42,1,dark);
+      ctx.save();
+      ctx.translate(px,py);
+      ctx.rotate(p.hero?p.rot+motion*p.spin:Math.atan2(fan,span));
+      ctx.fillStyle=p.warm&&dark>.35?`rgba(255,248,214,${a})`:`rgba(255,255,255,${a})`;
+      if(p.hero){
+        ctx.beginPath();
+        ctx.moveTo(-p.rx,0);ctx.lineTo(0,-p.ry*stretch);ctx.lineTo(p.rx*1.05,.15*p.ry);ctx.lineTo(-.15*p.rx,p.ry*stretch);
+        ctx.closePath();ctx.fill();
+      }else{
+        ctx.beginPath();ctx.ellipse(0,0,p.rx,p.ry*stretch,0,0,Math.PI*2);ctx.fill();
+      }
+      ctx.restore();
     }
     ctx.globalAlpha=1;
     if(connectionOpacity<1){ctx.fillStyle=`rgba(0,0,0,${1-connectionOpacity})`;ctx.fillRect(left,top,width,height);}

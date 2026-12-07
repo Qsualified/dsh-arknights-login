@@ -1,3 +1,4 @@
 b187bed992214972c4243ac9d60a94d55eb3f73639284a8afb60235ea150022f  dsh-deepseek-wake-1.7.4.tgz
 6bbe63fb56e778528b656ce608236fcaec3b1130d59b791569b4b1d814ab7a7b  dsh-deepseek-wake-1.7.5.tgz
 02c054ab3ed12e2241d31bec165f5359919a33d8e4314f95c965a80bd459ff03  dsh-arknights-login-1.7.5.tgz
+7a23ce059dd69bbf873fb2fbf291b813e4c180d7c1da1d96338a8dbae22e91e5  dsh-arknights-login-1.7.6.tgz

@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {userInfo} from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {scanMedia,audioHandler} from './media.js';
 
@@ -14,6 +15,7 @@ export function apply(ctx,config={}){
   for(const key of ['brandCN','brandEN','startText']){
     if(typeof settings[key]!=='string'||!settings[key].trim()||settings[key].length>40)throw new TypeError('deepseek-wake: '+key+' must be a nonempty string of at most 40 characters');
   }
+  if(settings.userName!==undefined&&(typeof settings.userName!=='string'||settings.userName.length>40))throw new TypeError('deepseek-wake: userName must be a string of at most 40 characters');
   if(typeof settings.infoHoldSeconds!=='number'||!Number.isFinite(settings.infoHoldSeconds)||settings.infoHoldSeconds<0)throw new TypeError('deepseek-wake: infoHoldSeconds must be a finite nonnegative number');
   for(const key of ['voiceEnabled','bgmEnabled'])if(settings[key]!==undefined&&typeof settings[key]!=='boolean')throw new TypeError('deepseek-wake: '+key+' must be boolean');
   for(const key of ['voiceVolume','bgmVolume','bgmStartOffset','bgmFadeInMs'])if(settings[key]!==undefined&&(typeof settings[key]!=='number'||!Number.isFinite(settings[key])||settings[key]<0||(/Volume$/.test(key)&&settings[key]>1)))throw new TypeError('deepseek-wake: invalid '+key);
@@ -22,7 +24,10 @@ export function apply(ctx,config={}){
   const base='/_deepseek-wake/'+randomUUID();
   const media=scanMedia(config,base,message=>ctx.logger.warn(message));
   const audioCode='globalThis.DeepSeekWakeAudioCatalog='+JSON.stringify(media.catalog).replaceAll('<','\\u003c')+';\n'+readFileSync(new URL('./audio.js',import.meta.url),'utf8');
-  const options={brandCN:settings.brandCN,brandEN:settings.brandEN,startText:settings.startText,infoHoldSeconds:settings.infoHoldSeconds,runId,hostBase:base,...media.settings};
+  let defaultUserName='Doctor';
+  try{const name=userInfo().username?.trim();if(name)defaultUserName=name.slice(0,40);}catch{}
+  const resolvedUserName=settings.userName!==undefined?settings.userName.trim():(media.settings.userName!==undefined?media.settings.userName.trim():defaultUserName);
+  const options={...media.settings,brandCN:settings.brandCN,brandEN:settings.brandEN,startText:settings.startText,userName:resolvedUserName,infoHoldSeconds:settings.infoHoldSeconds,runId,hostBase:base};
   const script=audioCode+'\n'+core+'\ntry { DeepSeekWake.mount('+JSON.stringify(options).replaceAll('<','\\u003c')+'); } catch(error) { console.error("DeepSeek Wake bootstrap failed",error); DeepSeekWake.active?.dispose(); document.getElementById("deepseek-wake")?.remove(); }';
   // Subscribers contribute rows synchronously, as required by the packaged web carrier.
   ctx.on('webserver/index-inject',table=>{

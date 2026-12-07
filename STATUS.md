@@ -1,6 +1,6 @@
 # 项目发布状态与版本记录
 
-当前最新版本：**v1.7.5**（边缘进度条与窗口适配修复版），适用于 DSH Desktop `0.2.1-rc.2+`。
+当前最新版本：**v1.7.6**（原版视觉复刻与粒子升级版），适用于 DSH Desktop `0.2.1-rc.2+`。
 
 ## 当前功能状态
 
@@ -17,6 +17,7 @@
 
 | 版本 | 变更摘要 | 对应安装包 |
 |---|---|---|
+| **v1.7.6** | 保留锋刃 SVG 主字标，全面切换思源黑体 / 思源宋体 / Bender 字体体系；新增原版斜切 `/用户/ <用户名>` 徽标；黄线回调居中穿框并调圆线框球体；复刻原版流速与密度的中央上升粒子；第三页底部新增 12 条随机小 Tips | [dsh-arknights-login-1.7.6.tgz](release/dsh-arknights-login-1.7.6.tgz) |
 | **v1.7.5** | 修复黄色加载条未从窗口左右边缘开始的问题，重构舞台在上下栏之间的等比缩放与居中、百分比防裁切、窄/小窗口自适应、高 DPR 与 `0×0` 最小化防护，并将包名统一为 `dsh-arknights-login` | [dsh-arknights-login-1.7.5.tgz](release/dsh-arknights-login-1.7.5.tgz) |
 | **v1.7.4** | 在 `plugin/package.json` 新增 `icon` 字段（`assets/amiya-logo.png`），统一版本号声明，并采用开源 SIL OFL 字体回退构建公开版安装包 | [dsh-deepseek-wake-1.7.4.tgz](release/dsh-deepseek-wake-1.7.4.tgz) |
 | **v1.7.3** | 仓库精简整合，移除 `engines.dsh` 精确版本锁，保留统一几何徽记与完整音频/布局实现 | — |

@@ -1,4 +1,4 @@
-# DeepSeek「开始唤醒」1.7.5
+# DeepSeek「开始唤醒」1.7.6
 
 [![npm version](https://img.shields.io/npm/v/dsh-arknights-login)](https://www.npmjs.com/package/dsh-arknights-login)
 [![GitHub repo](https://img.shields.io/badge/GitHub-dsh--arknights--login-181717?logo=github)](https://github.com/Qsualified/dsh-arknights-login)
@@ -8,11 +8,12 @@
 
 ![深度求索「开始唤醒」启动界面预览](https://raw.githubusercontent.com/Qsualified/dsh-arknights-login/main/docs/preview.png)
 
-## 本版变更（1.7.5）
+## 本版变更（1.7.6）
 
-- 修复黄色加载进度条未从窗口左右边缘开始的问题：左右进度线改为从视口最左/最右缘（`0` 与 `vw`）向中央汇合，并在 `100%` 时连为一条贯通全宽的连续黄线，同时为百分比文字保留安全边距避免起点裁切。
-- 全面优化多尺寸与多宽高比窗口适配：舞台在顶部标题栏/页眉与底部页脚之间的可视区域内等比缩放与居中；解除窄窗口最小缩放下限；画布改为全视口直铺并完善信息卡背景 cover、高 DPR `device-pixel-content-box` 监听与 `0×0` 最小化防护。
-- 版本号升级为 `1.7.5`，并发布标准 npm DSH Bundle 包 `dsh-arknights-login`。
+- **原版视觉还原与字形升级**：保留锋刃 SVG 主字标，中文统一采用**思源黑体**，其中「开始唤醒」按钮与节点卡片「终端」采用细字重**思源宋体（Light 300）**，英文与数字优先使用 **Bender**（回退至内置 `Wake Geometric`）；按钮外圈补齐原版细白亮边，底部左右元素间距外移。
+- **复刻 `/用户/ <用户名>` 徽标**：在「开始唤醒」下方新增原版斜切几何暗面「用户」标签与用户名显示（支持通过插件配置或 `settings.json` 中的 `userName` 自定义，默认读取当前系统用户名）。
+- **居中穿框黄线与圆润线框球体**：黄色进度条回到 `y=541.5` 居中位置，从窗口最左/最右边缘向内推进并穿过圆润化后的黄色测地线框球体与终端中心框，直至 `100%` 贯通。
+- **高速上升粒子与随机小 Tips**：对照原视频实测流速与数量，复刻中央聚焦光柱的高速上升光尘粒子动效；第三页底部新增 12 条融合明日方舟 × DeepSeek Harness 语境的灵动小 Tips，每次启动随机抽选且不连抽重复。
 
 > 图标说明：插件清单 `icon` 字段指向 `assets/amiya-logo.png`（256×256 PNG，145 KB），满足 DSH 插件管理器图标约束（相对路径、不超过 256 KiB）。
 
@@ -31,7 +32,7 @@
 
 ### 方式三：下载 `.tgz` 离线安装
 
-1. 前往 [GitHub Releases](https://github.com/Qsualified/dsh-arknights-login/releases) 下载 `dsh-arknights-login-1.7.5.tgz`。
+1. 前往 [GitHub Releases](https://github.com/Qsualified/dsh-arknights-login/releases) 下载 `dsh-arknights-login-1.7.6.tgz`。
 2. 打开 **DSH Desktop → 插件管理器 → 安装插件**，选择下载的 `.tgz` 文件。
 3. 启用 **`dsh-arknights-login`** 并重启 DSH。
 
