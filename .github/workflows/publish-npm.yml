@@ -104,3 +104,13 @@ jobs:
         if: ${{ inputs.dry_run != true && steps.check.outputs.already_published != 'true' }}
         working-directory: plugin
         run: pnpm publish --access public --no-git-checks --provenance
+
+      - name: Trigger npmmirror (China mirror) sync
+        if: ${{ inputs.dry_run != true && steps.check.outputs.already_published != 'true' }}
+        continue-on-error: true
+        env:
+          PKG_NAME: ${{ steps.check.outputs.name }}
+        run: |
+          echo "Triggering npmmirror sync for ${PKG_NAME}..."
+          curl -fsS -X PUT "https://registry-direct.npmmirror.com/${PKG_NAME}/sync?sync_upstream=true"
+          echo ""
