@@ -16,9 +16,17 @@
 
 ## 快速安装
 
-1. 前往 **[Releases](https://github.com/Qsualified/dsh-arknights-login/releases/tag/v1.7.4)** 下载最新安装包 `dsh-deepseek-wake-1.7.4.tgz`（也可直接从仓库 [release/](release/) 获取）。
-2. 打开 **DSH Desktop → 插件管理器 → 安装插件**，选择下载的 `.tgz` 文件。
+### 方式一：通过 Git 仓库地址安装（推荐）
+
+1. 打开 **DSH Desktop → 插件管理器 → 安装插件 → 从 Git 仓库安装**。
+2. 填入仓库地址：`https://github.com/Qsualified/dsh-arknights-login` 并确认安装。
 3. 在插件列表中打开 **`dsh-deepseek-wake`** 开关，按提示重启 DSH 即可生效。
+
+### 方式二：下载 `.tgz` 离线安装
+
+1. 前往 **[Releases](https://github.com/Qsualified/dsh-arknights-login/releases/tag/v1.7.4)** 下载 `dsh-deepseek-wake-1.7.4.tgz`（也可直接从仓库 [release/](release/) 获取）。
+2. 打开 **DSH Desktop → 插件管理器 → 安装插件**，选择下载的 `.tgz` 文件。
+3. 启用 **`dsh-deepseek-wake`** 并按提示重启 DSH。
 
 > **快捷键**：进入欢迎页后按 `Enter` 开始唤醒，播放过程中随时按 `Esc` 可直接跳过。
 
