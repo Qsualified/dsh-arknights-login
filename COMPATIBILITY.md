@@ -1,6 +1,6 @@
 # DSH 兼容性说明
 
-本文档说明 `dsh-deepseek-wake` 插件与 DeepSeek Harness Desktop（DSH）的宿主接口契约、已验证版本与已知限制。
+本文档说明 `dsh-arknights-login` 插件与 DeepSeek Harness Desktop（DSH）的宿主接口契约、已验证版本与已知限制。
 
 ## 兼容版本
 

@@ -17,7 +17,7 @@
 
 | 版本 | 变更摘要 | 对应安装包 |
 |---|---|---|
-| **v1.7.5** | 修复黄色加载条未从窗口左右边缘开始的问题，重构舞台在上下栏之间的等比缩放与居中、百分比防裁切、窄/小窗口自适应、高 DPR 与 `0×0` 最小化防护 | [dsh-deepseek-wake-1.7.5.tgz](release/dsh-deepseek-wake-1.7.5.tgz) |
+| **v1.7.5** | 修复黄色加载条未从窗口左右边缘开始的问题，重构舞台在上下栏之间的等比缩放与居中、百分比防裁切、窄/小窗口自适应、高 DPR 与 `0×0` 最小化防护，并将包名统一为 `dsh-arknights-login` | [dsh-arknights-login-1.7.5.tgz](release/dsh-arknights-login-1.7.5.tgz) |
 | **v1.7.4** | 在 `plugin/package.json` 新增 `icon` 字段（`assets/amiya-logo.png`），统一版本号声明，并采用开源 SIL OFL 字体回退构建公开版安装包 | [dsh-deepseek-wake-1.7.4.tgz](release/dsh-deepseek-wake-1.7.4.tgz) |
 | **v1.7.3** | 仓库精简整合，移除 `engines.dsh` 精确版本锁，保留统一几何徽记与完整音频/布局实现 | — |
 | **v1.7.0 – v1.7.2** | 响应式 HUD 与标题栏协调、BGM 0 秒起点默认配置、主字标更新与几何徽记整合 | — |

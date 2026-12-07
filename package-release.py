@@ -4,7 +4,7 @@ root=Path(__file__).resolve().parent
 src=root/'plugin';release=root/'release';release.mkdir(exist_ok=True)
 out=release
 manifest=json.loads((src/'package.json').read_text('utf8'))
-assert manifest['name']=='dsh-deepseek-wake' and manifest['version'].startswith('1.')
+assert manifest['name']=='dsh-arknights-login' and manifest['version'].startswith('1.')
 assert 'dsh' not in manifest.get('engines',{}), "engines.dsh should be removed for future compatibility"
 assert manifest['dsh']['bundle']['patch']=='./cordis.patch.yml'
 assert not manifest.get('scripts') and not manifest.get('dependencies')

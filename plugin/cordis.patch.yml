@@ -1,6 +1,6 @@
 - insert:
     - id: deepseek-wake
-      name: dsh-deepseek-wake
+      name: dsh-arknights-login
       config:
         enabled: true
         brandCN: 深度求索

@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Build & Publish dsh-deepseek-wake
+    name: Build & Publish dsh-arknights-login
     runs-on: ubuntu-latest
 
     steps:
@@ -53,7 +53,7 @@ jobs:
           node - <<'EOF'
           const fs = require('node:fs');
           const pkg = JSON.parse(fs.readFileSync('plugin/package.json', 'utf8'));
-          if (pkg.name !== 'dsh-deepseek-wake') throw new Error('Unexpected package name: ' + pkg.name);
+          if (pkg.name !== 'dsh-arknights-login') throw new Error('Unexpected package name: ' + pkg.name);
           if (!pkg.dsh?.bundle?.patch) throw new Error('Missing dsh.bundle.patch in plugin/package.json');
           const patchPath = 'plugin/' + pkg.dsh.bundle.patch.replace(/^\.\//, '');
           if (!fs.existsSync(patchPath)) throw new Error('Missing cordis patch file: ' + patchPath);

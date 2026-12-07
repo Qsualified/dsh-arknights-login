@@ -1,6 +1,6 @@
 # 安装与升级前检查清单
 
-在 DSH Desktop 中安装或升级 `dsh-deepseek-wake` 前，请按以下清单逐项确认，以降低宿主环境冲突风险。
+在 DSH Desktop 中安装或升级 `dsh-arknights-login` 前，请按以下清单逐项确认，以降低宿主环境冲突风险。
 
 ## 1. 环境确认
 
@@ -19,13 +19,13 @@
 
 ## 3. 安装包校验
 
-- [ ] **校验安装包完整性**：下载目标版本的 `release/dsh-deepseek-wake-<VERSION>.tgz` 后，对照 [release/SHA256SUMS.txt](release/SHA256SUMS.txt) 校验 SHA-256 哈希一致。
+- [ ] **校验安装包完整性**：下载目标版本的 `release/dsh-arknights-login-<VERSION>.tgz` 后，对照 [release/SHA256SUMS.txt](release/SHA256SUMS.txt) 校验 SHA-256 哈希一致。
 - [ ] **确认包内不含非预期文件**：本插件 `.tgz` 仅包含纯 JS/CSS/矢量/清单资源，不包含 `audio.generated.js`、外部音视频文件或安装期脚本。
 
 ## 4. 安装与验收步骤
 
 1. 启动 DSH Desktop，打开 **插件管理器 → 添加/安装插件**，选择校验通过的 `.tgz` 安装包。
-2. 安装完成后，在插件列表中确认图标与版本号正确，手动打开 `dsh-deepseek-wake` 的启用开关。
+2. 安装完成后，在插件列表中确认图标与版本号正确，手动打开 `dsh-arknights-login` 的启用开关。
 3. 按宿主提示完全重启 DSH Desktop。
 4. 观察启动流程：确认启动动画、音频播放（若已配置媒体目录）、按 `Esc` 跳过、以及进入工作区后主界面导航均正常。
 
