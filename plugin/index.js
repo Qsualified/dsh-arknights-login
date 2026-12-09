@@ -38,12 +38,17 @@ export function apply(ctx,config={}){
       if(req.method!=='POST'){res.writeHead(405,{Allow:'POST'});res.end();return;}
       const now=performance.now(),headers={'Cache-Control':'no-store'};
       if(claim.state==='pending'&&now>=claim.expiresAt)claim={state:'idle'};
-      if(action==='claim'&&claim.state==='idle'){
-        const token=randomUUID();
-        claim={state:'pending',token,expiresAt:now+claimTtlMs};
-        res.writeHead(200,{...headers,'Content-Type':'application/json'});res.end(JSON.stringify({token}));return;
+      if(action==='claim'){
+        const jsonHeaders={...headers,'Content-Type':'application/json'};
+        if(claim.state==='idle'){
+          const token=randomUUID();
+          claim={state:'pending',token,expiresAt:now+claimTtlMs};
+          res.writeHead(200,jsonHeaders);res.end(JSON.stringify({token}));return;
+        }
+        const body=claim.state==='pending'?{state:'pending',retryAfterMs:250}:{state:'shown'};
+        res.writeHead(409,jsonHeaders);res.end(JSON.stringify(body));return;
       }
-      if(action!=='claim'&&claim.state==='pending'&&req.headers['x-deepseek-wake-claim']===claim.token){
+      if(claim.state==='pending'&&req.headers['x-deepseek-wake-claim']===claim.token){
         claim={state:action==='confirm'?'shown':'idle'};
         res.writeHead(204,headers);res.end();return;
       }

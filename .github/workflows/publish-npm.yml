@@ -46,7 +46,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           for file in plugin/*.js plugin/shared/*.js *.cjs; do node --check "$file"; done
-          node --test tests/config.test.cjs
+          node --test tests/*.test.cjs
           PKG_NAME=$(node -p "require('./plugin/package.json').name")
           PKG_VERSION=$(node -p "require('./plugin/package.json').version")
           if [[ -n "$RELEASE_TAG" && "$RELEASE_TAG" != "v$PKG_VERSION" ]]; then

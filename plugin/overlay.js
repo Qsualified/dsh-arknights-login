@@ -134,6 +134,7 @@ function mount(options={}){
   let time=-1,idleTime=0,last=0,raf=0,confirmFrame=0,done=false,visible=false,state='WAIT_VISIBLE',exitReason=null;
   let leaseTimer,leaseFailures=0,assetTimer,assetsReady=false,ready=false,backdropReady=false,transitionReady=false;
   let claimStarted=false,claimToken,claimDeadline,confirmed=false,reduced,rate,exitStart;
+  let claimRetryDeadline,claimRetryTimer,claimRetryLimitTimer;
   let drawCount=0,canvasBounds,hudScale,layout,lastDragLeft,lastDragWidth;
   let frameTime,frameCy,frameRadius,frameRotation,frameDrop,frameProgress,frameDark,frameOpacity;
   let lastTitleOpacity,lastButtonOpacity,lastHudOpacity,lastFooterOpacity,lastInfo,lastTrackOpacity,lastRightOpacity;
@@ -229,6 +230,7 @@ function mount(options={}){
     const cleanups=[
       ()=>cancelAnimationFrame(raf),()=>cancelAnimationFrame(confirmFrame),
       ()=>clearTimeout(leaseTimer),()=>clearTimeout(assetTimer),()=>abort.abort(),
+      ()=>clearTimeout(claimRetryTimer),()=>clearTimeout(claimRetryLimitTimer),
       releaseClaim,()=>removal?.disconnect(),()=>resizeObserver?.disconnect(),
       ()=>window.removeEventListener('keydown',onKey,true),
       ()=>document.removeEventListener('visibilitychange',onVisibility),
@@ -270,20 +272,39 @@ function mount(options={}){
     claimToken=undefined;
   }
   async function acquireClaim(){
+    if(done)return;
+    if(document.visibilityState!=='visible'){finish('hidden');return;}
+    const now=performance.now();
+    if(now>=claimRetryDeadline){finish('claim-retry-timeout');return;}
     // The host issues the token after this point. Do not paint with a potentially expired claim after a renderer stall.
-    claimDeadline=performance.now()+config.claimTtlMs;
+    claimDeadline=now+config.claimTtlMs;
     // Do not abort this on pagehide: a late token can still be released. The lease covers a lost response.
     const response=await fetch(config.hostBase+'/claim',{method:'POST',signal:AbortSignal.timeout(2000)});
-    if(response.status===409){finish('already-shown');return;}
+    if(response.status===409){
+      if(done)return;
+      // An older host can return a bare 409. Only explicit pending permits a retry.
+      const conflict=await response.json().catch(()=>null);
+      if(done)return;
+      if(conflict?.state!=='pending'){finish('already-shown');return;}
+      if(document.visibilityState!=='visible'){finish('hidden');return;}
+      if(performance.now()>=claimRetryDeadline){finish('claim-retry-timeout');return;}
+      const hint=conflict.retryAfterMs;
+      const delay=Number.isFinite(hint)?Math.max(250,Math.min(500,hint)):250;
+      claimRetryTimer=setTimeout(()=>acquireClaim().catch(failIfActive),delay);
+      return;
+    }
+    if(response.status===404||response.status===410){finish('unloaded');return;}
     if(response.status!==200)throw new Error('Host claim HTTP '+response.status);
     const {token}=await response.json();
     if(typeof token!=='string'||!token)throw new Error('Host claim returned no token');
     claimToken=token;
     if(done){releaseClaim();return;}
     if(document.visibilityState!=='visible'){finish('hidden');return;}
-    if(performance.now()>=claimDeadline){finish('claim-lost');return;}
+    const receivedAt=performance.now();
+    if(receivedAt>=claimDeadline){finish('claim-lost');return;}
+    if(receivedAt>=claimRetryDeadline){finish('claim-retry-timeout');return;}
+    clearTimeout(claimRetryLimitTimer);
     initialize();
-    leaseTimer=setTimeout(pollLease,1000);
   }
   async function confirmClaim(){
     if(done)return;
@@ -345,7 +366,15 @@ function mount(options={}){
       if(claimStarted&&!confirmed){finish('hidden');return;}
       audio?.setVisible(false);state=ready?'PAUSED':'WAIT_VISIBLE';return;
     }
-    if(config.hostBase&&!claimStarted){claimStarted=true;acquireClaim().catch(failIfActive);return;}
+    if(config.hostBase&&!claimStarted){
+      claimStarted=true;
+      // Leave time for another poll after a full pending lease expires.
+      const retryBudget=config.claimTtlMs+1000;
+      claimRetryDeadline=performance.now()+retryBudget;
+      claimRetryLimitTimer=setTimeout(()=>finish('claim-retry-timeout'),retryBudget);
+      leaseTimer=setTimeout(pollLease,1000);
+      acquireClaim().catch(failIfActive);return;
+    }
     if(ready)showFrame();else reveal();
   }
   function resize(){
