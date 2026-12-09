@@ -86,6 +86,7 @@ $DSH_HOME/media/deepseek-wake/        # 未设置 DSH_HOME 时默认为 ~/.dsh/m
   ```bash
   node build-assets.cjs
   ```
+  只有修改原始素材时才需要重新烘焙：字标和字体运行 `python prepare-offline-assets.py`，过场背景运行 `node build-transition-background.cjs`，再重新构建内嵌资源。开发依赖、浏览器与 `--check` 用法见各脚本开头；安装和预览无需这些工具。
 - **打包本地 `.tgz` 与校验文件**：
   ```bash
   python package-release.py
