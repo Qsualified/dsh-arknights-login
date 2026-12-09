@@ -6,8 +6,12 @@ __pycache__/
 # Local development, backups & audit artifacts
 development/
 tools-local/
-release/package-audit.json
 *.log
+
+# Local release artifacts
+/release/*.tgz
+/release/SHA256SUMS.txt
+/release/package-audit.json
 
 # Environment & OS files
 .env

@@ -34,7 +34,7 @@
 
 ### 方式三：下载 `.tgz` 离线安装
 
-1. 前往 **[Releases](https://github.com/Qsualified/dsh-arknights-login/releases/tag/v1.7.6)** 下载 `dsh-arknights-login-1.7.6.tgz`（也可直接从仓库 [release/](release/) 获取）。
+1. 前往 **[Releases](https://github.com/Qsualified/dsh-arknights-login/releases)** 获取目标版本的 `dsh-arknights-login-<VERSION>.tgz`（如有提供），或用下方命令从源码生成离线包。Git 仓库不再存放构建归档。
 2. 打开 **DSH Desktop → 插件 → 添加插件**，选择下载的 `.tgz` 文件。
 3. 启用 **`dsh-arknights-login`** 并重启 DSH。
 
@@ -62,11 +62,13 @@ $DSH_HOME/media/deepseek-wake/        # 未设置 DSH_HOME 时默认为 ~/.dsh/m
 - `voiceVolume`（默认 `0.85`）/ `bgmVolume`（默认 `0.30`）：音量大小
 - `bgmStartOffset`（默认 `0`）/ `bgmFadeInMs`（默认 `800`）：BGM 起播位置与淡入时长
 
+用户名与六个音频配置项（开关、音量、起播偏移和淡入时长）按 **Host 插件配置 → `settings.json` → 默认值** 取值；`bgmFile` 仍在 `settings.json` 中指定。
+
 ---
 
 ## 本地预览
 
-安装前想先在浏览器里看看效果的话，克隆仓库后直接双击打开 [`plugin/preview/index.html`](plugin/preview/index.html) 即可（可在地址栏加 `?user=你的名字` 预览自定义用户名）。
+安装前想先在浏览器里看看效果的话，克隆仓库后直接双击打开 [`plugin/preview/index.html`](plugin/preview/index.html) 即可。预览通过 `file://` 运行，无需本地服务器，默认静音；可在地址栏加 `?user=你的名字` 预览自定义用户名。
 
 ---
 
@@ -81,16 +83,18 @@ $DSH_HOME/media/deepseek-wake/        # 未设置 DSH_HOME 时默认为 ~/.dsh/m
 <details>
 <summary>开发者信息与详细文档</summary>
 
-- **环境要求**：DSH Desktop `0.2.1-rc.2+`，Node.js `>= 20`，纯 ESM，无第三方运行时依赖。
+- **环境要求**：DSH Desktop `0.2.1-rc.2+`，Node.js `>= 20`，ESM 插件入口，无第三方运行时依赖。
 - **构建内嵌资源**：
   ```bash
   node build-assets.cjs
   ```
-- **打包本地 `.tgz` 与校验文件**：
+  只有修改原始素材时才需要重新烘焙：字标和字体运行 `python prepare-offline-assets.py`，过场背景运行 `node build-transition-background.cjs`，再重新构建内嵌资源。开发依赖、浏览器与 `--check` 用法见各脚本开头；安装和预览无需这些工具。
+- **打包本地 `.tgz` 与校验文件**（需要 Node.js/npm 与 Python 3）：
   ```bash
   python package-release.py
   ```
-- **更多文档**：[兼容性说明](COMPATIBILITY.md) · [版本记录](STATUS.md) · [SHA-256 校验清单](release/SHA256SUMS.txt)
+  脚本同时审核仓库根与 `plugin/` 的 npm 包布局；离线包、`SHA256SUMS.txt` 和 `package-audit.json` 默认写入本地 `release/`，不提交到 Git。只审核、不保留产物可用 `python package-release.py --check`。npm 发布使用通过审核的 `plugin/` 归档。
+- **v1.7.7 / PR 5**：统一配置校验，移除历史归档和独立预览音频目录脚本，保留双 manifest 和离线预览。验收范围见[版本记录](STATUS.md)及[兼容性说明](COMPATIBILITY.md)。
 
 </details>
 

@@ -29,7 +29,7 @@
 
 ### 方式三：下载 `.tgz` 离线安装
 
-1. 前往 [GitHub Releases](https://github.com/Qsualified/dsh-arknights-login/releases) 下载 `dsh-arknights-login-1.7.6.tgz`。
+1. 前往 [GitHub Releases](https://github.com/Qsualified/dsh-arknights-login/releases) 下载目标版本的 `dsh-arknights-login-<VERSION>.tgz`（如有提供）。
 2. 打开 **DSH Desktop → 插件 → 添加插件**，选择 `.tgz` 文件安装并启用后重启 DSH。
 
 > 请始终通过 DSH 插件管理器安装、升级、禁用或卸载，不要手动覆盖插件目录。
@@ -46,7 +46,7 @@
   - `bgmFile`：存在多个 BGM 时指定文件名
   - `bgmStartOffset`（默认 `0`）/ `bgmFadeInMs`（默认 `800`）：起播偏移与淡入时长
 
-媒体目录独立于插件之外，增删音频或修改配置无需重装插件，卸载插件也不会删除你的文件。
+用户名与音频开关、音量、淡入参数等共有字段按 **Host 插件配置 → `settings.json` → 默认值** 取值。媒体目录独立于插件之外，增删音频或修改配置无需重装插件，卸载插件也不会删除你的文件。
 
 ## 文档与回滚
 

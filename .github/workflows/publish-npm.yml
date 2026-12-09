@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Run pnpm publish --dry-run without uploading to npm"
+        description: "Run npm publish --dry-run without uploading to npm"
         type: boolean
         default: false
 
@@ -27,52 +27,43 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "24"
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
       - name: Rebuild prebuilt offline assets
         run: node build-assets.cjs
 
-      - name: Validate DSH Bundle manifest and JS syntax
+      - name: Test and audit both package layouts
+        id: bundle
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          node --check plugin/index.js
-          node --check plugin/assets.js
-          node --check plugin/overlay.js
-          node --check plugin/audio.js
-          node --check plugin/audio-catalog.js
-          node --check plugin/media.js
-          node - <<'EOF'
-          const fs = require('node:fs');
-          const pkg = JSON.parse(fs.readFileSync('plugin/package.json', 'utf8'));
-          if (pkg.name !== 'dsh-arknights-login') throw new Error('Unexpected package name: ' + pkg.name);
-          if (!pkg.dsh?.bundle?.patch) throw new Error('Missing dsh.bundle.patch in plugin/package.json');
-          const patchPath = 'plugin/' + pkg.dsh.bundle.patch.replace(/^\.\//, '');
-          if (!fs.existsSync(patchPath)) throw new Error('Missing cordis patch file: ' + patchPath);
-          if (pkg.scripts && Object.keys(pkg.scripts).length) throw new Error('plugin/package.json must not declare scripts');
-          if (pkg.dependencies && Object.keys(pkg.dependencies).length) throw new Error('plugin/package.json must not declare dependencies');
-          const tag = process.env.RELEASE_TAG;
-          if (tag && tag !== 'v' + pkg.version) {
-            throw new Error(`Release tag ${tag} does not match plugin/package.json version ${pkg.version}`);
-          }
-          console.log(`Validated DSH Bundle: ${pkg.name}@${pkg.version}`);
-          EOF
+          for file in plugin/*.js plugin/shared/*.js *.cjs; do node --check "$file"; done
+          node --test tests/*.test.cjs
+          PKG_NAME=$(node -p "require('./plugin/package.json').name")
+          PKG_VERSION=$(node -p "require('./plugin/package.json').version")
+          if [[ -n "$RELEASE_TAG" && "$RELEASE_TAG" != "v$PKG_VERSION" ]]; then
+            echo "Release tag $RELEASE_TAG does not match plugin/package.json version $PKG_VERSION" >&2
+            exit 1
+          fi
+          python package-release.py --output-dir release
+          echo "name=$PKG_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          echo "archive=release/$PKG_NAME-$PKG_VERSION.tgz" >> "$GITHUB_OUTPUT"
 
       - name: Check whether version is already published on npm
         id: check
+        env:
+          PKG_NAME: ${{ steps.bundle.outputs.name }}
+          PKG_VERSION: ${{ steps.bundle.outputs.version }}
         run: |
-          PKG_NAME=$(node -p "require('./plugin/package.json').name")
-          PKG_VERSION=$(node -p "require('./plugin/package.json').version")
-          echo "name=$PKG_NAME" >> "$GITHUB_OUTPUT"
-          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
           if npm view "${PKG_NAME}@${PKG_VERSION}" version >/dev/null 2>&1; then
             echo "already_published=true" >> "$GITHUB_OUTPUT"
             echo "${PKG_NAME}@${PKG_VERSION} is already published on npm."
@@ -91,25 +82,23 @@ jobs:
             echo "No NPM_TOKEN secret set; using npm OIDC Trusted Publishing."
           fi
 
-      - name: Dry-run pnpm pack
-        working-directory: plugin
-        run: pnpm pack --dry-run
-
-      - name: Publish to npm with pnpm (dry-run)
+      - name: Dry-run publishing the audited bundle
         if: ${{ inputs.dry_run == true }}
-        working-directory: plugin
-        run: pnpm publish --access public --no-git-checks --dry-run
+        env:
+          ARCHIVE: ${{ steps.bundle.outputs.archive }}
+        run: npm publish "$ARCHIVE" --ignore-scripts --access public --dry-run
 
-      - name: Publish to npm with pnpm
+      - name: Publish the audited bundle to npm
         if: ${{ inputs.dry_run != true && steps.check.outputs.already_published != 'true' }}
-        working-directory: plugin
-        run: pnpm publish --access public --no-git-checks --provenance
+        env:
+          ARCHIVE: ${{ steps.bundle.outputs.archive }}
+        run: npm publish "$ARCHIVE" --ignore-scripts --access public --provenance
 
       - name: Trigger npmmirror (China mirror) sync
         if: ${{ inputs.dry_run != true && steps.check.outputs.already_published != 'true' }}
         continue-on-error: true
         env:
-          PKG_NAME: ${{ steps.check.outputs.name }}
+          PKG_NAME: ${{ steps.bundle.outputs.name }}
         run: |
           echo "Triggering npmmirror sync for ${PKG_NAME}..."
           curl -fsS -X PUT "https://registry-direct.npmmirror.com/${PKG_NAME}/sync?sync_upstream=true"
