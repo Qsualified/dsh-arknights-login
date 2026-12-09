@@ -34,7 +34,7 @@
 
 ### 方式三：下载 `.tgz` 离线安装
 
-1. 前往 **[Releases](https://github.com/Qsualified/dsh-arknights-login/releases)** 获取目标版本的 `dsh-arknights-login-<VERSION>.tgz`（如有提供），或用下方命令从源码生成离线包。Git 仓库不再存放构建归档。
+1. 前往 **[Releases](https://github.com/Qsualified/dsh-arknights-login/releases)** 获取目标版本的 `dsh-arknights-login-<VERSION>.tgz`（如有提供），可用同一 Release 的 `SHA256SUMS.txt` 校验下载内容；也可用下方命令从源码生成离线包。Git 仓库不再存放构建归档。
 2. 打开 **DSH Desktop → 插件 → 添加插件**，选择下载的 `.tgz` 文件。
 3. 启用 **`dsh-arknights-login`** 并重启 DSH。
 
@@ -95,6 +95,19 @@ $DSH_HOME/media/deepseek-wake/        # 未设置 DSH_HOME 时默认为 ~/.dsh/m
   ```
   脚本同时审核仓库根与 `plugin/` 的 npm 包布局；离线包、`SHA256SUMS.txt` 和 `package-audit.json` 默认写入本地 `release/`，不提交到 Git。只审核、不保留产物可用 `python package-release.py --check`。npm 发布使用通过审核的 `plugin/` 归档。
 - **v1.7.7 / PR 5**：统一配置校验，移除历史归档和独立预览音频目录脚本，保留双 manifest 和离线预览。验收范围见[版本记录](STATUS.md)及[兼容性说明](COMPATIBILITY.md)。
+
+### 自动发布（维护者）
+
+唯一入口是 [Release DSH Bundle](.github/workflows/publish-npm.yml)。将 `package.json` 和 `plugin/package.json` 的版本保持一致，在包含此工作流的提交上推送匹配的 `v<VERSION>` 标签，即触发发布。不要为重试而移动或重用已发布的标签，建议用 GitHub Ruleset 限制 `v*` 标签的写入。
+
+- **演练**：在 Actions 中手动运行 `Release DSH Bundle`，保持 `dry_run=true`（默认）。可选分支或匹配版本的标签；执行语法检查、全部测试、双布局打包与安全审计，并模拟 npm 发布。可在 Actions 的 `audited-release-*` 产物中下载 `.tgz`、`SHA256SUMS.txt` 和审计报告；不会写入 npm 或 GitHub Release。
+- **正式发布或仅补发一端**：手动运行时必须选已有的 `v<VERSION>` 标签并设置 `dry_run=false`。`skip_npm` / `skip_github_release` 默认均关闭，按需开启。正常流程先将审核后的插件 `.tgz` 发布到 npm，再用同一个 `.tgz` 和 `SHA256SUMS.txt` 创建带自动变更说明的 GitHub Release，不再打包。预发布版本用 npm 的 `next` dist-tag，并标记为 GitHub 预发布。
+
+  若网页界面不能选标签，可用 GitHub CLI（将 `VERSION` 替换为实际版本）：`gh workflow run publish-npm.yml --ref vVERSION -f dry_run=false`。
+
+- **重试**：npm 中同版本且校验值相同则跳过；GitHub Release 保留已有说明和内容相同的附件，只补齐缺失附件后发布草稿。若 npm 校验值不符，或 GitHub 附件无法核对、不可修改，不会自动覆盖；应先检查冲突再重试，必要时使用新版本。npm 已成功但 GitHub 步骤失败时，可重跑失败任务。新建 Release 的附件未传齐时不会发布。
+
+**鉴权**：推荐在 npm 包设置的 Trusted Publishers 中选择 GitHub Actions，填写当前仓库的 owner、仓库名及工作流文件名 `publish-npm.yml`（Environment 留空）。这一方式不需要 `NPM_TOKEN`。也可配置 GitHub Actions Secret `NPM_TOKEN`，使用对该包有发布权限、允许自动化发布（如包启用 2FA，则令牌需允许 Bypass 2FA）的 npm granular access token。两种方式均启用 npm provenance。工作流仅给验证任务 `contents: read`、npm 发布任务 `id-token: write`、GitHub Release 任务 `contents: write`；后者使用内置 `GITHUB_TOKEN`，不需要 PAT。仓库或组织策略需允许这些权限。
 
 </details>
 

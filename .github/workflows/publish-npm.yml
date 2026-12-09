@@ -1,105 +1,224 @@
-name: Publish DSH Bundle to npm
+name: Release DSH Bundle
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Run npm publish --dry-run without uploading to npm"
+        description: 'Test, audit and simulate npm publish without publishing either release'
+        type: boolean
+        default: true
+      skip_npm:
+        description: 'Skip npm publish (or its simulation)'
+        type: boolean
+        default: false
+      skip_github_release:
+        description: 'Skip creating or updating the GitHub Release'
         type: boolean
         default: false
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 concurrency:
-  group: publish-npm-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  publish:
-    name: Build & Publish dsh-arknights-login
+  verify:
+    name: Test, build and audit
+    if: ${{ github.event.deleted != true }}
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
+    outputs:
+      name: ${{ steps.bundle.outputs.name }}
+      version: ${{ steps.bundle.outputs.version }}
+      archive: ${{ steps.bundle.outputs.archive }}
+      artifact: audited-release-${{ github.run_attempt }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          node-version: "24"
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          python-version: "3.x"
+          node-version: '24'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065b # v5.6.0
+        with:
+          python-version: '3.x'
 
-      - name: Rebuild prebuilt offline assets
-        run: node build-assets.cjs
-
-      - name: Test and audit both package layouts
+      - name: Validate version and release ref
         id: bundle
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          for file in plugin/*.js plugin/shared/*.js *.cjs; do node --check "$file"; done
+          node <<'NODE'
+          const fs = require('node:fs');
+          const root = require('./package.json');
+          const { name, version } = require('./plugin/package.json');
+          const { GITHUB_REF, GITHUB_EVENT_NAME, DRY_RUN, GITHUB_OUTPUT } = process.env;
+          if (root.version !== version) throw new Error('Root and plugin package versions must match');
+          if (name !== 'dsh-arknights-login' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][a-zA-Z0-9-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][a-zA-Z0-9-]*))*)?$/.test(version)) {
+            throw new Error('Expected dsh-arknights-login with a SemVer version without build metadata');
+          }
+          if ((GITHUB_EVENT_NAME === 'push' || DRY_RUN !== 'true' || GITHUB_REF.startsWith('refs/tags/')) && GITHUB_REF !== `refs/tags/v${version}`) {
+            throw new Error(`Expected refs/tags/v${version}, got ${GITHUB_REF}`);
+          }
+          fs.appendFileSync(GITHUB_OUTPUT, `name=${name}\nversion=${version}\narchive=${name}-${version}.tgz\n`);
+          NODE
+
+      - name: Rebuild assets, check syntax and run all tests
+        run: |
+          node build-assets.cjs
+          git ls-files -z -- '*.js' '*.cjs' '*.mjs' '*.py' | while IFS= read -r -d '' file; do
+            case "$file" in
+              *.js|*.cjs|*.mjs) node --check "$file" ;;
+              *.py) python -c 'from pathlib import Path; import sys; p = Path(sys.argv[1]); compile(p.read_bytes(), str(p), "exec")' "$file" ;;
+            esac
+          done
           node --test tests/*.test.cjs
-          PKG_NAME=$(node -p "require('./plugin/package.json').name")
-          PKG_VERSION=$(node -p "require('./plugin/package.json').version")
-          if [[ -n "$RELEASE_TAG" && "$RELEASE_TAG" != "v$PKG_VERSION" ]]; then
-            echo "Release tag $RELEASE_TAG does not match plugin/package.json version $PKG_VERSION" >&2
+
+      - name: Pack and audit both package layouts
+        run: |
+          python package-release.py --output-dir "$RUNNER_TEMP/audited-release"
+          cd "$RUNNER_TEMP/audited-release"
+          sha256sum --check SHA256SUMS.txt
+
+      - name: Simulate publishing the audited tarball
+        if: ${{ inputs.dry_run && !inputs.skip_npm }}
+        env:
+          ARCHIVE: ${{ steps.bundle.outputs.archive }}
+          VERSION: ${{ steps.bundle.outputs.version }}
+        run: |
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags+=(--tag next); fi
+          npm publish "$RUNNER_TEMP/audited-release/$ARCHIVE" --dry-run --offline --ignore-scripts --access public --registry=https://registry.npmjs.org/ "${flags[@]}"
+
+      - name: Save audited release files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: audited-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/audited-release/
+          if-no-files-found: error
+
+  npm:
+    name: Publish audited tarball to npm
+    needs: verify
+    if: ${{ !inputs.dry_run && !inputs.skip_npm }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.verify.outputs.artifact }}
+
+      - name: Check the exact version on the public npm registry
+        id: registry
+        env:
+          PACKAGE: ${{ needs.verify.outputs.name }}@${{ needs.verify.outputs.version }}
+          ARCHIVE: ${{ needs.verify.outputs.archive }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          if result=$(npm view "$PACKAGE" dist.integrity --json --prefer-online --registry=https://registry.npmjs.org/); then
+            expected="sha512-$(openssl dgst -sha512 -binary "$ARCHIVE" | openssl base64 -A)"
+            if ! jq -e --arg expected "$expected" '. == $expected' <<< "$result" >/dev/null; then
+              echo "::error::$PACKAGE exists, but its integrity does not match the audited tarball. Do not overwrite this version."
+              exit 1
+            fi
+            echo "$PACKAGE is already published with the same integrity; skipping npm publish."
+            echo 'exists=true' >> "$GITHUB_OUTPUT"
+          elif jq -e '.error.code == "E404"' <<< "$result" >/dev/null; then
+            echo 'exists=false' >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not determine whether $PACKAGE exists on npm."
             exit 1
           fi
-          python package-release.py --output-dir release
-          echo "name=$PKG_NAME" >> "$GITHUB_OUTPUT"
-          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
-          echo "archive=release/$PKG_NAME-$PKG_VERSION.tgz" >> "$GITHUB_OUTPUT"
 
-      - name: Check whether version is already published on npm
-        id: check
+      - name: Publish the audited tarball with provenance
+        if: ${{ steps.registry.outputs.exists == 'false' }}
         env:
-          PKG_NAME: ${{ steps.bundle.outputs.name }}
-          PKG_VERSION: ${{ steps.bundle.outputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          ARCHIVE: ${{ needs.verify.outputs.archive }}
+          VERSION: ${{ needs.verify.outputs.version }}
         run: |
-          if npm view "${PKG_NAME}@${PKG_VERSION}" version >/dev/null 2>&1; then
-            echo "already_published=true" >> "$GITHUB_OUTPUT"
-            echo "${PKG_NAME}@${PKG_VERSION} is already published on npm."
-          else
-            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npm-publish.npmrc"
+          if [[ -n "$NODE_AUTH_TOKEN" ]]; then
+            printf '%s\n' '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
           fi
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags+=(--tag next); fi
+          npm publish "./$ARCHIVE" --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/ "${flags[@]}"
 
-      - name: Configure optional NPM_TOKEN fallback
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -n "$NPM_TOKEN" ]; then
-            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > ~/.npmrc
-            echo "Configured npm auth from NPM_TOKEN secret."
-          else
-            echo "No NPM_TOKEN secret set; using npm OIDC Trusted Publishing."
-          fi
-
-      - name: Dry-run publishing the audited bundle
-        if: ${{ inputs.dry_run == true }}
-        env:
-          ARCHIVE: ${{ steps.bundle.outputs.archive }}
-        run: npm publish "$ARCHIVE" --ignore-scripts --access public --dry-run
-
-      - name: Publish the audited bundle to npm
-        if: ${{ inputs.dry_run != true && steps.check.outputs.already_published != 'true' }}
-        env:
-          ARCHIVE: ${{ steps.bundle.outputs.archive }}
-        run: npm publish "$ARCHIVE" --ignore-scripts --access public --provenance
-
-      - name: Trigger npmmirror (China mirror) sync
-        if: ${{ inputs.dry_run != true && steps.check.outputs.already_published != 'true' }}
+      - name: Request npmmirror sync
+        if: ${{ steps.registry.outputs.exists == 'false' }}
         continue-on-error: true
         env:
-          PKG_NAME: ${{ steps.bundle.outputs.name }}
+          PACKAGE: ${{ needs.verify.outputs.name }}
+        run: curl -fsS --max-time 30 -X PUT "https://registry-direct.npmmirror.com/${PACKAGE}/sync?sync_upstream=true"
+
+  github_release:
+    name: Publish GitHub Release
+    needs: [verify, npm]
+    if: ${{ !cancelled() && !inputs.dry_run && !inputs.skip_github_release && needs.verify.result == 'success' && (needs.npm.result == 'success' || (inputs.skip_npm && needs.npm.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.verify.outputs.artifact }}
+
+      - name: Create or complete release with audited attachments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          ARCHIVE: ${{ needs.verify.outputs.archive }}
         run: |
-          echo "Triggering npmmirror sync for ${PKG_NAME}..."
-          curl -fsS -X PUT "https://registry-direct.npmmirror.com/${PKG_NAME}/sync?sync_upstream=true"
-          echo ""
+          sha256sum --check SHA256SUMS.txt
+          tag="v$VERSION"
+          files=("$ARCHIVE" SHA256SUMS.txt)
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+
+          # List releases with write access so interrupted draft releases are included.
+          release=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' |
+            jq -cs --arg tag "$tag" '[.[][] | select(.tag_name == $tag)] | if length > 1 then error("Multiple releases for tag") else .[0] end')
+          if [[ "$release" == null ]]; then
+            # gh creates a draft first, attaches both files, then publishes it.
+            gh release create "$tag" "${files[@]}" --verify-tag --generate-notes "${flags[@]}"
+            exit 0
+          fi
+
+          missing=()
+          for file in "${files[@]}"; do
+            asset=$(jq -c --arg name "$file" 'first(.assets[] | select(.name == $name)) // null' <<< "$release")
+            if [[ "$asset" == null ]]; then
+              missing+=("$file")
+              continue
+            fi
+            digest=$(sha256sum "$file")
+            if ! jq -e --arg digest "sha256:${digest%% *}" '.state == "uploaded" and .digest == $digest' <<< "$asset" >/dev/null; then
+              echo "::error::Cannot verify the existing $tag attachment $file. Refusing to overwrite it; inspect the release before retrying."
+              exit 1
+            fi
+            echo "$tag already has the audited $file; leaving it unchanged."
+          done
+          if ((${#missing[@]})); then
+            if jq -e '.immutable' <<< "$release" >/dev/null; then
+              echo "::error::Release $tag is immutable and missing audited attachments."
+              exit 1
+            fi
+            gh release upload "$tag" "${missing[@]}"
+          fi
+          if jq -e '.draft' <<< "$release" >/dev/null; then
+            gh release edit "$tag" --draft=false "${flags[@]}"
+          fi

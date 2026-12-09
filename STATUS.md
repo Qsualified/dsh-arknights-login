@@ -35,6 +35,7 @@
 
 ## 已知边界与待覆盖项
 
+- **自动发布**：标签触发与手动演练入口见 [README](README.md#自动发布维护者)。已完成本地打包审计和 npm 离线演练；GitHub Actions 上的正式发布和 npm 鉴权仍待验证。
 - **多系统环境**：运行中动态切换系统 DPI、多显示器不同缩放比及长时间托盘唤醒后的表现仍在持续观察中。
 - **第三方素材声明**：插件代码采用 MIT 许可，字体、品牌图形、角色图标与音频受各自权利方条款约束，详见 [plugin/THIRD-PARTY-NOTICES.md](plugin/THIRD-PARTY-NOTICES.md)。
 - **安装与回滚**：实机安装、升级与回退流程详见 [PRE_INSTALL_CHECKLIST.md](PRE_INSTALL_CHECKLIST.md) 与 [BACKUP_AND_ROLLBACK.md](BACKUP_AND_ROLLBACK.md)。
