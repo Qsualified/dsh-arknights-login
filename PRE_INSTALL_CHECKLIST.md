@@ -19,7 +19,7 @@
 
 ## 3. 安装包校验
 
-- [ ] **校验安装包完整性**：下载目标版本的 `release/dsh-arknights-login-<VERSION>.tgz` 后，对照 [release/SHA256SUMS.txt](release/SHA256SUMS.txt) 校验 SHA-256 哈希一致。
+- [ ] **校验安装包完整性**：获取目标版本的 `dsh-arknights-login-<VERSION>.tgz` 后，对照随包提供或由本地打包脚本生成的 `SHA256SUMS.txt` 校验 SHA-256 哈希一致。
 - [ ] **确认包内不含非预期文件**：本插件 `.tgz` 仅包含纯 JS/CSS/矢量/清单资源，不包含 `audio.generated.js`、外部音视频文件或安装期脚本。
 
 ## 4. 安装与验收步骤

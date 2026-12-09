@@ -17,7 +17,7 @@
 
 ## 2. 正常升级
 
-1. 完成上述备份，并对照 [release/SHA256SUMS.txt](release/SHA256SUMS.txt) 校验新版 `.tgz`。
+1. 完成上述备份，并对照随新版 `.tgz` 获取的 `SHA256SUMS.txt`（本地构建时由打包脚本生成）校验安装包。
 2. 启动 DSH Desktop，打开 **官方插件管理器**，安装新版 `dsh-arknights-login-<VERSION>.tgz`（或先卸载旧版再安装新版）。
 3. 确认插件已启用，按宿主提示重启 DSH。
 4. 不要直接手工覆盖 `node_modules` 中的插件目录，也不要修改 DSH 主程序（`app.asar`）。

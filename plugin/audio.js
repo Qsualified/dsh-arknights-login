@@ -1,13 +1,8 @@
 (function(g){
 'use strict';
-const defaults={voiceEnabled:true,bgmEnabled:true,voiceVolume:.85,bgmVolume:.30,bgmStartOffset:0.0,bgmFadeInMs:800};
+const {audioDefaults:defaults,resolve}=g.DeepSeekWakeConfig;
 function settings(options){
-  const config={...defaults,...options};
-  for(const key of ['voiceEnabled','bgmEnabled'])if(typeof config[key]!=='boolean')throw new TypeError('DeepSeek Wake: '+key+' must be boolean');
-  for(const key of ['voiceVolume','bgmVolume','bgmStartOffset','bgmFadeInMs']){
-    if(typeof config[key]!=='number'||!Number.isFinite(config[key])||config[key]<0||(/Volume$/.test(key)&&config[key]>1))throw new TypeError('DeepSeek Wake: invalid '+key);
-  }
-  return config;
+  return {...options,...resolve('audio',options)};
 }
 function create(options){
   const config=settings(options),events=[];

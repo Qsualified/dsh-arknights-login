@@ -120,9 +120,7 @@ function pickTip(customTip){
 }
 function mount(options={}){
   if(global.DeepSeekWake.active||document.getElementById('deepseek-wake'))return global.DeepSeekWake.active;
-  const config={brandCN:'深度求索',brandEN:'DEEPSEEK',startText:'开始唤醒',userName:'',infoHoldSeconds:2.4,...global.DeepSeekWakeAudio.defaults,...options};
-  if(typeof config.infoHoldSeconds!=='number'||!Number.isFinite(config.infoHoldSeconds)||config.infoHoldSeconds<0)throw new TypeError('DeepSeek Wake: infoHoldSeconds must be a finite nonnegative number');
-  global.DeepSeekWakeAudio.settings(config);
+  const config={...options,...global.DeepSeekWakeConfig.resolve('overlay',options)};
   const storageKey='deepseek-wake:'+config.runId;
   if(config.runId){
     try{if(sessionStorage.getItem(storageKey))return null;}

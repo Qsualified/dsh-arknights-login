@@ -6,7 +6,7 @@
 
 以下由本项目作者编写的源码、脚本与自制视觉资源采用根目录及本目录的 [LICENSE](LICENSE)（MIT 许可证）：
 
-- 运行时与构建代码：`index.js`、`overlay.js`、`overlay.css`、`audio.js`、`audio-catalog.js`、`media.js`、`preview/index.html`、根目录 `build-assets.cjs`、`build-transition-background.cjs`、`prepare-offline-assets.py`、`package-release.py`
+- 运行时与构建代码：`index.js`、`overlay.js`、`overlay.css`、`audio.js`、`shared/config.js`、`media.js`、`preview/index.html`、根目录 `build-assets.cjs`、`build-transition-background.cjs`、`prepare-offline-assets.py`、`package-release.py`
 - 自制视觉资源：`assets/deepseek-emblem.svg`、`assets/deepseek-blade-title.webp`、`assets/transition-background.webp`。
 
 MIT 许可证**仅适用于上述本项目代码与自制资源**，不替代或覆盖以下第三方素材各自的版权、商标权与许可条款。
