@@ -1,5 +1,6 @@
 import {readdirSync,readFileSync,lstatSync,realpathSync} from 'node:fs';
-import {open} from 'node:fs/promises';
+import {lstat,open,realpath} from 'node:fs/promises';
+import {pipeline} from 'node:stream/promises';
 import {homedir} from 'node:os';
 import {join,resolve,relative,isAbsolute,basename,extname} from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -47,6 +48,17 @@ export function scanMedia(config,base,warn){
   for(const key of Object.keys(defaults))if(config[key]!==undefined)settings[key]=config[key];
   return {directory,settings,catalog,files};
 }
+function byteRange(value,size){
+  const match=/^bytes=(\d*)-(\d*)$/i.exec(value);
+  if(!match||size===0)return null;
+  const [,first,last]=match;
+  if(!first){
+    const length=Number(last);
+    return length>0?[Math.max(0,size-length),size-1]:null;
+  }
+  const start=Number(first),end=last?Math.min(Number(last),size-1):size-1;
+  return start<=end?[start,end]:null;
+}
 export function audioHandler(files,origin){
   return async(req,res)=>{
     const address=req.socket.remoteAddress;
@@ -57,13 +69,36 @@ export function audioHandler(files,origin){
     if(!item){res.writeHead(404);res.end();return;}
     let handle;
     try{
-      const info=lstatSync(item.path),canonical=realpathSync(item.path);
-      if(info.isSymbolicLink()||!info.isFile()||!inside(item.root,canonical)){res.writeHead(403);res.end();return;}
-      handle=await open(canonical,'r');const actual=await handle.stat();
+      const info=await lstat(item.path,{bigint:true}),canonical=await realpath(item.path);
+      if(res.destroyed)return;
+      if(info.isSymbolicLink()||!info.isFile()||!inside(item.root,canonical)||relative(item.path,canonical)!==''){res.writeHead(403);res.end();return;}
+      handle=await open(canonical,'r');const actual=await handle.stat({bigint:true});
+      if(res.destroyed)return;
       if(!actual.isFile()||actual.ino!==info.ino||actual.dev!==info.dev){res.writeHead(403);res.end();return;}
-      const data=req.method==='GET'?await handle.readFile():null;
-      res.writeHead(200,{'Content-Type':item.mime,'Content-Length':actual.size,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data);
-    }catch(error){if(['ENOENT','EACCES','EPERM','ENOTDIR'].includes(error.code)){res.writeHead(404);res.end();}else throw error;}
+      const size=Number(actual.size);
+      if(!Number.isSafeInteger(size))throw new RangeError('Audio file size exceeds safe stream offsets');
+      const headers={'Content-Type':item.mime,'Content-Length':size,'Accept-Ranges':'bytes','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+      let status=200,start=0,end=size-1;
+      // Range is defined for GET only. Reject multiple ranges instead of sending multipart responses.
+      if(req.method==='GET'&&req.headers.range!==undefined){
+        const range=byteRange(req.headers.range,size);
+        if(!range){res.writeHead(416,{...headers,'Content-Length':0,'Content-Range':`bytes */${size}`});res.end();return;}
+        [start,end]=range;
+        status=206;
+        headers['Content-Range']=`bytes ${start}-${end}/${size}`;
+        headers['Content-Length']=end-start+1;
+      }
+      res.writeHead(status,headers);
+      if(req.method==='HEAD'||size===0){res.end();return;}
+      const stream=handle.createReadStream({start,end});
+      handle=undefined; // The stream auto-closes the handle; pipeline destroys it on premature response close.
+      await pipeline(stream,res);
+    }catch(error){
+      if(res.destroyed&&['ERR_STREAM_PREMATURE_CLOSE','ECONNRESET','EPIPE'].includes(error.code))return;
+      if(!res.headersSent&&['ENOENT','EACCES','EPERM','ENOTDIR'].includes(error.code)){
+        if(!res.destroyed){res.writeHead(404);res.end();}
+      }else throw error;
+    }
     finally{if(handle)await handle.close();}
   };
 }
