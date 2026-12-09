@@ -1,6 +1,5 @@
 (function(global){
 'use strict';
-const assets=global.DeepSeekWakeAssets;
 const clamp = x => Math.max(0, Math.min(1,x));
 const smooth = x => { x=clamp(x); return x*x*(3-2*x); };
 const lerp = (a,b,u) => a+(b-a)*u;
@@ -136,16 +135,33 @@ function pickTip(customTip){
   return TIPS[index];
 }
 function mount(options={}){
-  if(document.getElementById('deepseek-wake'))return global.DeepSeekWake.active;
+  if(global.DeepSeekWake.active||document.getElementById('deepseek-wake'))return global.DeepSeekWake.active;
   const config={brandCN:'深度求索',brandEN:'DEEPSEEK',startText:'开始唤醒',userName:'',infoHoldSeconds:2.4,...global.DeepSeekWakeAudio.defaults,...options};
   if(typeof config.infoHoldSeconds!=='number'||!Number.isFinite(config.infoHoldSeconds)||config.infoHoldSeconds<0)throw new TypeError('DeepSeek Wake: infoHoldSeconds must be a finite nonnegative number');
   global.DeepSeekWakeAudio.settings(config);
   const storageKey='deepseek-wake:'+config.runId;
-  if(config.runId && sessionStorage.getItem(storageKey)) return null;
-  const activeTip=pickTip(config.tip);
+  if(config.runId){
+    try{if(sessionStorage.getItem(storageKey))return null;}
+    catch(error){console.debug('DeepSeek Wake: session read unavailable',error);}
+  }
   const userName=typeof config.userName==='string'?config.userName.trim():'';
-  const root=document.createElement('div');root.id='deepseek-wake';root.tabIndex=-1;root.style.visibility='hidden';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label',config.brandCN+' · 启动动画');
-  root.innerHTML=`
+  const abort=new AbortController();
+  let assets,activeTip,root,$,stage,canvas,header,ctx,mesh,particles,material,audio,previousFocus,removal,resizeObserver;
+  let time=-1,idleTime=0,last=0,raf=0,confirmFrame=0,done=false,visible=false,state='WAIT_VISIBLE',exitReason=null;
+  let leaseTimer,leaseFailures=0,assetTimer,assetsReady=false,ready=false,backdropReady=false;
+  let claimStarted=false,claimToken,claimDeadline,confirmed=false,reduced,rate,exitStart;
+  let snapshot={},drawCount=0,frameDurations=[],canvasBounds,hudScale,layout;
+  const guard=callback=>(...args)=>{if(!done){try{callback(...args);}catch(error){fail(error);}}};
+  const controller={get mesh(){return mesh;},get root(){return root;},start:guard(start),dispose:()=>finish('dispose'),snapshot:()=>({...snapshot,state,exitReason,done,drawCount,visible,userName,tip:activeTip,frameDurations:[...frameDurations],layout:{...layout},audio:audio?.snapshot()}),seek:config.manual?guard(t=>{if(!root)return;time=t;render();}):undefined};
+  global.DeepSeekWake.active=controller;
+  function initialize(){
+    assets=config.loadAssets?config.loadAssets():global.DeepSeekWakeAssets;
+    // Observe the generated loader immediately, including when later initialization throws.
+    const embeddedReady=Promise.allSettled([assets.ready,assets.face.loaded]);
+    assets.face.display='swap'; // Use the CSS fallback stack while the font is unavailable.
+    activeTip=pickTip(config.tip);
+    root=document.createElement('div');root.id='deepseek-wake';root.tabIndex=-1;root.style.visibility='hidden';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label',config.brandCN+' · 启动动画');
+    root.innerHTML=`
     <canvas aria-hidden="true"></canvas>
     <div class="wake-stage"><div class="wake-scene">
       <div class="wake-title"><h1></h1><img class="wake-title-art" alt=""><div class="wake-english"></div></div>
@@ -165,86 +181,174 @@ function mount(options={}){
     <div class="wake-info-caption"><p class="wake-tip"></p><small>©DEEPSEEK. All rights reserved</small></div>
     <div class="wake-skip">ESC / 跳过</div>`;
 
-  const $=s=>root.querySelector(s),stage=$('.wake-stage'),canvas=$('canvas');
-  const header=document.createElement('div');header.className='wake-header';header.setAttribute('aria-hidden','true');root.append(header);
-  const titlebar=document.createElement('div');titlebar.className='wake-titlebar';titlebar.setAttribute('aria-hidden','true');titlebar.innerHTML='<div class="wake-drag-area"></div>';root.append(titlebar);
-  $('h1').textContent=config.brandCN;$('.wake-title-art').src=assets.title;
-  if(config.brandCN!=='深度求索')$('.wake-title').classList.add('custom');
-  root.style.setProperty('--title-size',Math.min(136,1600/Array.from(config.brandCN).length)+'px');
-  $('.wake-english').textContent=config.brandEN;$('.wake-start').textContent=config.startText;
-  if(userName){$('.wake-user-name').textContent=userName;}else{$('.wake-user').hidden=true;}
-  $('.wake-tip').textContent=activeTip;
-  $('.wake-footer-brand').src=assets.logo;$('.wake-info-logo').src=assets.badge;$('.wake-info-wordmark').textContent=config.brandEN;$('.wake-footer-version').textContent='Ver.'+assets.version;
-  $('.wake-connection').textContent='正在尝试与 DeepSeek Harness™ 取得连接';
-  document.body.append(root);
-  const ctx=canvas.getContext('2d');
-  if(!ctx){root.remove();throw new Error('DeepSeek Wake: Canvas 2D unavailable');}
-  const mesh=makeMesh(); // The same object is retained by every IDLE / DROP / CONNECTING frame.
-  const particles=makeParticles();
-  const previousFocus=document.activeElement;
-  const material=makeMaterial();
-  const audio=global.DeepSeekWakeAudio.create(config);
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const rate=reduced?4:1,exitStart=6.95+config.infoHoldSeconds*rate;
-  let time=-1,idleTime=0,last=performance.now(),raf=0,done=false,visible=false,state='WAIT_VISIBLE',exitReason=null,lease=0,claimRequest=null,visibilityEpoch=0,ready=false;
-  let snapshot={},drawCount=0,frameDurations=[],canvasBounds,hudScale,layout;
-  const controller={mesh,root,start,dispose:()=>finish('dispose'),snapshot:()=>({...snapshot,state,exitReason,done,drawCount,visible,userName,tip:activeTip,frameDurations:[...frameDurations],layout:{...layout},audio:audio.snapshot()}),seek:config.manual?(t=>{time=t;render();}):undefined};
-  global.DeepSeekWake.active=controller;
+    $=s=>root.querySelector(s);stage=$('.wake-stage');canvas=$('canvas');
+    header=document.createElement('div');header.className='wake-header';header.setAttribute('aria-hidden','true');root.append(header);
+    const titlebar=document.createElement('div');titlebar.className='wake-titlebar';titlebar.setAttribute('aria-hidden','true');titlebar.innerHTML='<div class="wake-drag-area"></div>';root.append(titlebar);
+    $('h1').textContent=config.brandCN;
+    const title=$('.wake-title'),titleArt=$('.wake-title-art'),customTitle=config.brandCN!=='深度求索';
+    if(customTitle)title.classList.add('custom');else titleArt.src=assets.title;
+    root.style.setProperty('--title-size',Math.min(136,1600/Array.from(config.brandCN).length)+'px');
+    $('.wake-english').textContent=config.brandEN;$('.wake-start').textContent=config.startText;
+    if(userName){$('.wake-user-name').textContent=userName;}else{$('.wake-user').hidden=true;}
+    $('.wake-tip').textContent=activeTip;
+    $('.wake-footer-brand').src=assets.logo;$('.wake-info-logo').src=assets.badge;$('.wake-info-wordmark').textContent=config.brandEN;$('.wake-footer-version').textContent='Ver.'+assets.version;
+    $('.wake-connection').textContent='正在尝试与 DeepSeek Harness™ 取得连接';
+    ctx=canvas.getContext('2d');
+    if(!ctx)throw new Error('DeepSeek Wake: Canvas 2D unavailable');
+    mesh=makeMesh(); // The same object is retained by every IDLE / DROP / CONNECTING frame.
+    particles=makeParticles();material=makeMaterial();audio=global.DeepSeekWakeAudio.create(config);
+    reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    rate=reduced?4:1;exitStart=6.95+config.infoHoldSeconds*rate;
+    document.body.append(root);
+    removal=new MutationObserver(guard(()=>{if(!root.isConnected)finish('removed');}));
+    removal.observe(document.body,{childList:true});
+    removal.observe(document.documentElement,{childList:true});
+    window.addEventListener('keydown',onKey,true);document.addEventListener('focusin',onFocus,true);
+    window.addEventListener('resize',onResize);
+    resizeObserver=new ResizeObserver(onResize);resizeObserver.observe(root,{box:'device-pixel-content-box'});
+    global.navigator.windowControlsOverlay?.addEventListener('geometrychange',onResize);
+    $('.wake-start').addEventListener('click',onStartClick);root.addEventListener('click',onRootClick);
+    resize();
+
+    let titleDecoded=customTitle;
+    const titleReady=customTitle?undefined:titleArt.decode().then(()=>{
+      titleDecoded=true;if(!done)title.classList.remove('custom');
+    });
+    const backdrop=assets.images.badgeBackdrop.decode().then(()=>{backdropReady=true;});
+    const settle=guard(()=>{
+      if(assetsReady)return;
+      clearTimeout(assetTimer);
+      if(!titleDecoded)title.classList.add('custom');
+      assetsReady=true;reveal();
+    });
+    Promise.allSettled([embeddedReady,titleReady,backdrop]).then(settle);
+    assetTimer=setTimeout(settle,1500);
+  }
   function finish(reason){
     if(done)return;
-    done=true;state='DONE';exitReason=reason;audio.dispose(reason);removal.disconnect();
-    cancelAnimationFrame(raf);clearInterval(lease);abort.abort();
-    window.removeEventListener('keydown',key,true);document.removeEventListener('visibilitychange',visibility);
-    window.removeEventListener('error',hostError);window.removeEventListener('unhandledrejection',hostError);
-    resizeObserver.disconnect();global.navigator.windowControlsOverlay?.removeEventListener('geometrychange',resize);window.removeEventListener('resize',resize);window.removeEventListener('pagehide',pagehide);
-    document.removeEventListener('focusin',focus,true);root.remove();
-    if(previousFocus.isConnected)previousFocus.focus({preventScroll:true});
-    global.DeepSeekWake.active=null;
-    config.onDone?.(reason);
+    done=true;visible=false;state='DONE';exitReason=reason;
+    if(global.DeepSeekWake.active===controller)global.DeepSeekWake.active=null;
+    const cleanups=[
+      ()=>cancelAnimationFrame(raf),()=>cancelAnimationFrame(confirmFrame),
+      ()=>clearTimeout(leaseTimer),()=>clearTimeout(assetTimer),()=>abort.abort(),
+      releaseClaim,()=>removal?.disconnect(),()=>resizeObserver?.disconnect(),
+      ()=>window.removeEventListener('keydown',onKey,true),
+      ()=>document.removeEventListener('visibilitychange',onVisibility),
+      ()=>document.removeEventListener('focusin',onFocus,true),
+      ()=>window.removeEventListener('resize',onResize),
+      ()=>window.removeEventListener('pagehide',pagehide),
+      ()=>global.navigator.windowControlsOverlay?.removeEventListener('geometrychange',onResize),
+      ()=>root?.removeEventListener('click',onRootClick),
+      ()=>$?.('.wake-start')?.removeEventListener('click',onStartClick),
+      ()=>root?.remove(),()=>audio?.dispose(reason),
+      ()=>{if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});},
+      ()=>config.onDone?.(reason)
+    ];
+    for(const cleanup of cleanups){try{cleanup();}catch(error){console.warn('DeepSeek Wake: cleanup failed',error);}}
   }
   function fail(error){console.error('DeepSeek Wake: exiting after error',error);finish('error');}
-  function hostError(event){fail(event.error||event.reason||event.message);}
   function start(){
     if(time>=0||done||!visible||!ready)return;
     audio.resume();
     time=0;last=performance.now();$('.wake-start').disabled=true;root.focus({preventScroll:true});
-    try{render();}catch(error){fail(error);}
+    render();
   }
   function key(event){
     // Own only plain overlay controls; preserve host / browser / OS shortcuts.
-    if(event.ctrlKey||event.metaKey||event.altKey||!['Enter','Escape','Tab'].includes(event.key))return;
+    if(!visible||!ready||event.ctrlKey||event.metaKey||event.altKey||!['Enter','Escape','Tab'].includes(event.key))return;
     event.stopImmediatePropagation();event.preventDefault();
     if(event.key==='Escape')finish('escape');
     else if(event.key==='Enter')start();
     else if(event.key==='Tab') (time<0?$('.wake-start'):root).focus({preventScroll:true});
   }
-  function focus(event){if(!root.contains(event.target)) (time<0?$('.wake-start'):root).focus({preventScroll:true});}
+  function focus(event){if(visible&&ready&&!root.contains(event.target)) (time<0?$('.wake-start'):root).focus({preventScroll:true});}
   function pagehide(){finish('pagehide');}
-  const abort=new AbortController();
-  async function visibility(){
+  function claimUpdate(action,options){
+    return fetch(config.hostBase+'/claim/'+action,{method:'POST',headers:{'X-DeepSeek-Wake-Claim':claimToken},...options});
+  }
+  function releaseClaim(){
+    if(!claimToken||confirmed)return;
+    claimUpdate('release',{keepalive:true}).catch(error=>console.debug('DeepSeek Wake: claim release unavailable',error));
+    claimToken=undefined;
+  }
+  async function acquireClaim(){
+    // The host issues the token after this point. Do not paint with a potentially expired claim after a renderer stall.
+    claimDeadline=performance.now()+config.claimTtlMs;
+    // Do not abort this on pagehide: a late token can still be released. The lease covers a lost response.
+    const response=await fetch(config.hostBase+'/claim',{method:'POST',signal:AbortSignal.timeout(2000)});
+    if(response.status===409){finish('already-shown');return;}
+    if(response.status!==200)throw new Error('Host claim HTTP '+response.status);
+    const {token}=await response.json();
+    if(typeof token!=='string'||!token)throw new Error('Host claim returned no token');
+    claimToken=token;
+    if(done){releaseClaim();return;}
+    if(document.visibilityState!=='visible'){finish('hidden');return;}
+    if(performance.now()>=claimDeadline){finish('claim-lost');return;}
+    initialize();
+    leaseTimer=setTimeout(pollLease,1000);
+  }
+  async function confirmClaim(){
     if(done)return;
-    const epoch=++visibilityEpoch;
-    visible=document.visibilityState==='visible';last=performance.now();cancelAnimationFrame(raf);
-    if(!visible){audio.setVisible(false);state=drawCount===0?'WAIT_VISIBLE':'PAUSED';return;}
-    try{await assets.ready;}catch(error){fail(error);return;}
-    if(done||epoch!==visibilityEpoch)return;
-    ready=true;
-    if(config.hostBase){
-      // Claim is process-scoped; sessionStorage alone can survive Electron restarts.
-      try{
-        claimRequest??=fetch(config.hostBase+'/claim',{method:'POST',signal:AbortSignal.any([abort.signal,AbortSignal.timeout(2000)])});
-        const response=await claimRequest;
-        if(done||epoch!==visibilityEpoch)return;
-        if(response.status===409){finish('already-shown');return;}
-        if(response.status!==204)throw new Error('Host claim HTTP '+response.status);
-      }catch(error){if(!done)fail(error);return;}
-      if(document.visibilityState!=='visible'){visible=false;state='PAUSED';return;}
-    }
+    if(document.visibilityState!=='visible'||!root.isConnected){finish('not-visible');return;}
+    if(performance.now()>=claimDeadline){finish('claim-lost');return;}
+    const response=await claimUpdate('confirm',{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(2000)])});
+    if(done)return;
+    if(response.status===409){finish('claim-lost');return;}
+    if(response.status!==204)throw new Error('Host claim confirmation HTTP '+response.status);
+    confirmed=true;claimToken=undefined;rememberShown();
+  }
+  function rememberShown(){
+    if(!config.runId)return;
+    try{sessionStorage.setItem(storageKey,'shown');}
+    catch(error){console.debug('DeepSeek Wake: session write unavailable',error);}
+  }
+  const failIfActive=error=>{if(!done)fail(error);};
+  async function pollLease(){
+    if(done)return;
     try{
-      if(config.runId)sessionStorage.setItem(storageKey,'shown');
-      root.style.visibility='visible';render();audio.setVisible(true);if(!config.manual)raf=requestAnimationFrame(tick);
-      if(time<0) root.focus({preventScroll:true});
-    }catch(error){fail(error);}
+      const response=await fetch(config.hostBase+'/lease',{cache:'no-store',signal:AbortSignal.any([abort.signal,AbortSignal.timeout(2000)])});
+      if(done)return;
+      if(response.status===404||response.status===410){finish('unloaded');return;}
+      const valid=response.headers.get('X-DeepSeek-Wake-Lease')===config.runId;
+      if(response.status===200&&!valid){finish('unloaded');return;}
+      if(response.status===204&&valid)leaseFailures=0;else leaseFailures++;
+    }catch(error){
+      if(done)return;
+      leaseFailures++;
+      console.debug('DeepSeek Wake: lease request failed',error);
+    }
+    if(leaseFailures>=3){finish('lease-timeout');return;}
+    leaseTimer=setTimeout(pollLease,1000);
+  }
+  function showFrame(){
+    last=performance.now();root.style.visibility='visible';render();
+    if(done)return;
+    audio.setVisible(true);if(!config.manual)raf=requestAnimationFrame(onTick);
+    if(time<0)root.focus({preventScroll:true});
+  }
+  function reveal(){
+    if(done||ready||!assetsReady||document.visibilityState!=='visible')return;
+    if(!root.isConnected){finish('removed');return;}
+    if(claimStarted&&performance.now()>=claimDeadline){finish('claim-lost');return;}
+    previousFocus=document.activeElement;
+    ready=true;visible=true;
+    showFrame();
+    if(done)return;
+    if(config.hostBase){
+      // RAF callbacks precede painting. Allow a paint between callbacks before confirming.
+      confirmFrame=requestAnimationFrame(guard(()=>{
+        confirmFrame=requestAnimationFrame(()=>{confirmClaim().catch(failIfActive);});
+      }));
+    }else rememberShown();
+  }
+  function visibility(){
+    visible=document.visibilityState==='visible';cancelAnimationFrame(raf);
+    if(!visible){
+      if(claimStarted&&!confirmed){finish('hidden');return;}
+      audio?.setVisible(false);state=ready?'PAUSED':'WAIT_VISIBLE';return;
+    }
+    if(config.hostBase&&!claimStarted){claimStarted=true;acquireClaim().catch(failIfActive);return;}
+    if(ready)showFrame();else reveal();
   }
   function resize(){
     const bounds=root.getBoundingClientRect(),viewWidth=bounds.width,viewHeight=bounds.height;
@@ -279,7 +383,7 @@ function mount(options={}){
     stage.style.transform='translateY('+((headerHeight-footerHeight)/2)+'px) scale('+scale+')';
     canvasBounds={left:-sceneLeft/scale,top:-sceneTop/scale,width:width/scale,height:height/scale};
     canvas.width=Math.max(1,Math.round(viewWidth*dpr));canvas.height=Math.max(1,Math.round(viewHeight*dpr));
-    if(!done&&visible){try{render();}catch(error){fail(error);}}
+    if(ready&&visible)render();
   }
   function tick(){
     if(done||!visible)return;
@@ -287,8 +391,8 @@ function mount(options={}){
     const now=performance.now();
     const dt=(now-last)/1000;last=now;
     if(time>=0)time+=dt*rate;else idleTime+=dt;
-    try{render();}catch(error){fail(error);return;}
-    if(!done)raf=requestAnimationFrame(tick);
+    render();
+    if(!done)raf=requestAnimationFrame(onTick);
   }
   function render(){
     const begin=performance.now(),t=time<0?0:time;
@@ -331,7 +435,7 @@ function mount(options={}){
     ctx.globalAlpha=connectionOpacity;
     const light=ctx.createRadialGradient(960,140,0,960,140,650);
     light.addColorStop(0,dark>.5?'#9daeba65':'#74808b38');light.addColorStop(1,'#00000000');ctx.fillStyle=light;ctx.fillRect(left,top,width,height);
-    ctx.save();ctx.globalAlpha=lerp(.82,.11,dark)*connectionOpacity;ctx.drawImage(assets.images.badgeBackdrop,lerp(732.5,750,dark),lerp(137,158,dark),lerp(455,420,dark),lerp(398.67,368,dark));ctx.restore();
+    if(backdropReady){ctx.save();ctx.globalAlpha=lerp(.82,.11,dark)*connectionOpacity;ctx.drawImage(assets.images.badgeBackdrop,lerp(732.5,750,dark),lerp(137,158,dark),lerp(455,420,dark),lerp(398.67,368,dark));ctx.restore();}
     ctx.save();ctx.globalAlpha=.09;ctx.fillStyle=ctx.createPattern(material.grain,'repeat');ctx.fillRect(left,top,width,height);ctx.restore();
     ctx.save();
     // Project the persistent mesh. No topology replacement, second sphere or opacity switch.
@@ -394,18 +498,16 @@ function mount(options={}){
     if(t>=exitStart+.2)audio.fadeOut(Math.max(0,exitStart+.4-t));
     if(t>=exitStart+.4)finish('complete');
   }
-  $('.wake-start').addEventListener('click',event=>{event.stopImmediatePropagation();start();});
-  root.addEventListener('click',event=>{audio.resume();event.stopPropagation();});
-  const removal=new MutationObserver(()=>{if(!root.isConnected)finish('removed');});removal.observe(document.body,{childList:true});
-  window.addEventListener('keydown',key,true);document.addEventListener('visibilitychange',visibility);
-  window.addEventListener('error',hostError);window.addEventListener('unhandledrejection',hostError);
-  window.addEventListener('resize',resize);window.addEventListener('pagehide',pagehide);document.addEventListener('focusin',focus,true);
-  if(config.hostBase)lease=setInterval(async()=>{
-    try{const r=await fetch(config.hostBase+'/lease',{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(2000)])});if(r.status!==204)throw new Error('Host lease HTTP '+r.status);}catch(error){if(!done)fail(error);}
-  },1000);
-  const resizeObserver=new ResizeObserver(resize);resizeObserver.observe(root,{box:'device-pixel-content-box'});
-  global.navigator.windowControlsOverlay?.addEventListener('geometrychange',resize);
-  resize();visibility();return controller;
+  const onKey=guard(key),onFocus=guard(focus),onResize=guard(resize),onVisibility=guard(visibility),onTick=guard(tick);
+  const onStartClick=guard(event=>{event.stopImmediatePropagation();start();});
+  const onRootClick=guard(event=>{audio.resume();event.stopPropagation();});
+  try{
+    window.addEventListener('pagehide',pagehide);
+    document.addEventListener('visibilitychange',onVisibility);
+    if(!config.hostBase)initialize();
+    visibility();
+  }catch(error){fail(error);}
+  return controller;
 }
 global.DeepSeekWake={mount,active:null};
 })(globalThis);

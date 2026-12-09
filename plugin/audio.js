@@ -13,12 +13,14 @@ function create(options){
   const config=settings(options),events=[],requests=new AbortController();
   let context=null,master=null,voiceGain=null,bgmGain=null,voice=null,bgm=null,visible=false,disposed=false,prepared=false,catalog=null,selected=null,voiceBuffer=null,bgmBuffer=null,bgmDecode=null,preparing=false,voiceFinished=false,bgmAttempted=false,closed=false,fadeStarted=false;
   const log=(type,detail={})=>events.push({type,wallMs:performance.now(),audioSeconds:context?.currentTime??0,...detail});
-  function failure(type,error){log(type,{name:error.name,message:error.message});console.warn('DeepSeek Wake audio: '+type,error.message);}
+  const errorDetails=error=>({name:error?.name,message:error?.message??String(error)});
+  function failure(type,error){const detail=errorDetails(error);log(type,detail);console.warn('DeepSeek Wake audio: '+type,detail.message);}
   function resume(){
     if(disposed||!visible||!context)return;
     // Chromium can leave resume() pending until a trusted gesture; animation never awaits it.
     const result=context.resume();if(context.state!=='running')log('autoplay-waiting');
-    result.then(()=>{if(!disposed&&visible)pump();},error=>failure('resume-rejected',error));
+    result.then(()=>{if(!disposed&&visible)pump();},error=>{if(!disposed)failure('resume-rejected',error);})
+      .catch(error=>{if(!disposed)failure('pump-failed',error);});
   }
   async function decode(item){
     let data;
@@ -47,15 +49,25 @@ function create(options){
     if(!voiceBuffer){voiceFinished=true;log('voice-unavailable');}
     pump();
   }
-  function statechange(){if(!disposed&&visible&&context.state==='running')pump();}
+  function statechange(){
+    if(disposed||!visible||context.state!=='running')return;
+    try{pump();}catch(error){failure('pump-failed',error);}
+  }
   function pump(){
     if(disposed||!visible||!prepared||context.state!=='running')return;
     if(voiceBuffer&&!voice&&!voiceFinished){
       voice=context.createBufferSource();voice.buffer=voiceBuffer;voice.connect(voiceGain);
-      voice.onended=()=>{voice.disconnect();voice.onended=null;voice=null;voiceBuffer=null;voiceFinished=true;log('voice-ended');pump();};
+      voice.onended=()=>{
+        if(disposed)return;
+        const source=voice;voice=null;voiceBuffer=null;voiceFinished=true;
+        try{source.onended=null;source.disconnect();}catch(error){failure('voice-ended-cleanup',error);}
+        log('voice-ended');statechange();
+      };
       voice.start();log('voice-start',{name:selected});return;
     }
-    if(voiceFinished&&!bgmAttempted){bgmAttempted=true;startBgm();}
+    if(voiceFinished&&!bgmAttempted){
+      bgmAttempted=true;startBgm().catch(error=>{if(!disposed)log('bgm-start-failed',errorDetails(error));});
+    }
   }
   async function startBgm(){
     if(!config.bgmEnabled||!catalog.bgm){log('bgm-unavailable');return;}
@@ -66,7 +78,12 @@ function create(options){
     bgm=context.createBufferSource();bgm.buffer=bgmBuffer;bgm.connect(bgmGain);
     const now=context.currentTime;
     bgmGain.gain.setValueAtTime(0,now);bgmGain.gain.linearRampToValueAtTime(config.bgmVolume,now+config.bgmFadeInMs/1000);
-    bgm.onended=()=>{bgm.disconnect();bgm.onended=null;bgm=null;bgmBuffer=null;log('bgm-ended');};
+    bgm.onended=()=>{
+      if(disposed)return;
+      const source=bgm;bgm=null;bgmBuffer=null;
+      try{source.onended=null;source.disconnect();}catch(error){failure('bgm-ended-cleanup',error);}
+      log('bgm-ended');
+    };
     // Default playback begins at file zero; preprocessing is explicit and offline.
     bgm.start(now,config.bgmStartOffset);
     log('bgm-start',{sourceOffset:config.bgmStartOffset,convertedFileOffset:config.bgmStartOffset,fadeInMs:config.bgmFadeInMs,volume:config.bgmVolume});
@@ -83,12 +100,27 @@ function create(options){
   function dispose(reason){
     if(disposed)return;
     disposed=true;visible=false;requests.abort();log('stopped',{reason});
-    for(const source of [voice,bgm])if(source){source.onended=null;source.stop();source.disconnect();}
+    function clean(operation,action){
+      try{action();}catch(error){log('cleanup-failed',{operation,...errorDetails(error)});}
+    }
+    for(const [name,source] of [['voice',voice],['bgm',bgm]])if(source){
+      clean(name+'.onended',()=>{source.onended=null;});
+      clean(name+'.stop',()=>source.stop());
+      clean(name+'.disconnect',()=>source.disconnect());
+    }
     voice=bgm=voiceBuffer=bgmBuffer=bgmDecode=catalog=null;
     if(context){
-      context.removeEventListener('statechange',statechange);master.gain.cancelScheduledValues(context.currentTime);master.gain.value=0;
-      voiceGain.disconnect();bgmGain.disconnect();master.disconnect();
-      context.close().then(()=>{closed=true;context=master=voiceGain=bgmGain=null;},error=>failure('close-rejected',error));
+      clean('context.removeEventListener',()=>context.removeEventListener('statechange',statechange));
+      if(master){
+        clean('master.gain.cancelScheduledValues',()=>master.gain.cancelScheduledValues(context.currentTime));
+        clean('master.gain.value',()=>{master.gain.value=0;});
+      }
+      clean('voiceGain.disconnect',()=>voiceGain?.disconnect());
+      clean('bgmGain.disconnect',()=>bgmGain?.disconnect());
+      clean('master.disconnect',()=>master?.disconnect());
+      clean('context.close',()=>{
+        context.close().then(()=>{closed=true;context=master=voiceGain=bgmGain=null;},error=>failure('close-rejected',error));
+      });
     }else closed=true;
   }
   return {setVisible,resume,fadeOut,dispose,snapshot:()=>({selected,disposed,closed,visible,contextState:context?.state??'closed',activeVoices:voice?1:0,activeBgm:bgm?1:0,bgmGain:bgmGain?.gain.value??0,events:events.map(event=>({...event}))})};
