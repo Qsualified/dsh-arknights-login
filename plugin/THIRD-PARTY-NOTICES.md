@@ -6,7 +6,7 @@
 
 以下由本项目作者编写的源码、脚本与自制视觉资源采用根目录及本目录的 [LICENSE](LICENSE)（MIT 许可证）：
 
-- 运行时与构建代码：`index.js`、`overlay.js`、`overlay.css`、`audio.js`、`shared/config.js`、`media.js`、`preview/index.html`、根目录 `build-assets.cjs`、`build-transition-background.cjs`、`prepare-offline-assets.py`、`package-release.py`
+- 运行时与构建代码：`index.js`、`overlay.js`、`overlay.css`、`audio.js`、`shared/config.js`、`shared/assets.js`、`media.js`、`preview/index.html`、根目录 `build-assets.cjs`、`build-transition-background.cjs`、`prepare-offline-assets.py`、`package-release.py`
 - 自制视觉资源：`assets/deepseek-emblem.svg`、`assets/deepseek-blade-title.webp`、`assets/transition-background.webp`。
 
 MIT 许可证**仅适用于上述本项目代码与自制资源**，不替代或覆盖以下第三方素材各自的版权、商标权与许可条款。
@@ -16,7 +16,7 @@ MIT 许可证**仅适用于上述本项目代码与自制资源**，不替代或
 - **`assets/Montserrat-Regular.woff2`**
   - 字体：Montserrat（© The Montserrat Project Authors / Julieta Ulanovsky）
   - 许可证：**SIL Open Font License 1.1**，完整许可全文见 `assets/Montserrat-OFL.txt`，上游仓库：<https://github.com/JulietaUla/Montserrat>。
-  - 英文和数字优先使用本机 Bender，缺少时使用内置的 Montserrat 子集 `Wake Geometric`；原版 TTF 仅在源码仓库供离线烘焙。中文使用本机思源黑体或 Noto Sans SC，再回退到微软雅黑等系统无衬线字体。Bender 与中文字体均通过系统字体名称引用，安装包只随附上述字体子集与许可。
+  - 进度百分比使用内置的 Montserrat 子集 `Wake Geometric`。原版 TTF 仅在源码仓库供离线烘焙。英文与数字还会使用本机的 Times New Roman、Georgia 或 Bender。中文使用本机的思源黑体、思源宋体或系统替代字体。安装包只随附上述字体子集与许可。
 
 ## 3. 第三方品牌与角色素材
 
@@ -24,8 +24,6 @@ MIT 许可证**仅适用于上述本项目代码与自制资源**，不替代或
   - 用作启动页底部的指示性品牌角标，来源为 DeepSeek 官网（<https://www.deepseek.com/>），仅做等比缩放与单色处理。DeepSeek 名称与商标权利归其权利人所有，不纳入 MIT 许可。
 - **`assets/amiya-logo.png`**
   - 用作插件管理器列表图标，《明日方舟》相关角色与美术权利归鹰角网络（Hypergryph）及其权利人所有，不纳入 MIT 许可。
-- **`assets.js`**
-  - 由 `build-assets.cjs` 根据 `assets/` 目录生成的离线 data URL 封装文件；其内嵌资源分别沿用各自原文件的许可与权利边界。
 
 ## 4. 音频素材
 

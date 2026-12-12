@@ -3,8 +3,11 @@
 const clamp = x => Math.max(0, Math.min(1,x));
 const smooth = x => { x=clamp(x); return x*x*(3-2*x); };
 const lerp = (a,b,u) => a+(b-a)*u;
-const DROP_KEYS=[[0,0],[.43,0],[.63,.13],[.83,.45],[1.03,.76],[1.23,.96],[1.43,1]];
-const RADIUS_KEYS=[[0,550],[.43,550],[.63,475],[.83,400],[1.03,295],[1.23,254],[1.43,252]];
+const DROP_KEYS=[[0,0],[.43,0],[.63,.116],[.83,.37],[1.03,.69],[1.23,.94],[1.43,1]];
+const RADIUS_KEYS=[[0,476],[.43,476],[.63,444],[.83,383],[1.03,311],[1.23,268],[1.43,252]];
+// Keep the two distinct advances, trimming the game's network waits at 10% and 60%.
+const PROGRESS_KEYS=[[1.43,0],[1.68,10],[1.78,10],[2.9,60],[3.15,60],[3.95,100]];
+const FADE_OUT=4.43,INFO_IN=4.61,INFO_READY=4.87;
 // The four-pixel scan line is centered between reference rows 541 and 542.
 const TRACK_Y=541.5;
 function slope(points,j){
@@ -27,34 +30,29 @@ function makeMesh(){
   const g=(1+Math.sqrt(5))/2;
   const vertices=[[-1,g,0],[1,g,0],[-1,-g,0],[1,-g,0],[0,-1,g],[0,1,g],[0,-1,-g],[0,1,-g],[g,0,-1],[g,0,1],[-g,0,-1],[-g,0,1]];
   const faces=[[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
-  const midpoints=new Map(), triangles=[];
+  // Split each original edge once. The three midpoints of each face form its inner triangle.
+  const baseCount=vertices.length,midpoints=new Map(),edges=[];
   function midpoint(a,b){
-    const key=[a,b].sort((a,b)=>a-b).join(':');
-    if(!midpoints.has(key)) { midpoints.set(key,vertices.length);vertices.push(vertices[a].map((v,i)=>(v+vertices[b][i])/2)); }
-    return midpoints.get(key);
+    const key=Math.min(a,b)*baseCount+Math.max(a,b);
+    if(midpoints.has(key))return midpoints.get(key);
+    const id=vertices.length;
+    vertices.push(vertices[a].map((value,i)=>(value+vertices[b][i])/2));
+    edges.push([a,id],[b,id]);
+    midpoints.set(key,id);
+    return id;
   }
-  for(const [a,b,c] of faces){const d=midpoint(a,b),e=midpoint(b,c),f=midpoint(c,a);triangles.push([a,d,f],[b,e,d],[c,f,e],[d,e,f]);}
-  let seed=14021;
+  for(const [a,b,c] of faces){
+    const d=midpoint(a,b),e=midpoint(b,c),f=midpoint(c,a);
+    edges.push([d,e],[e,f],[f,d]);
+  }
+  // Preserve the vertex jitter of the previous mesh without randomizing its topology.
+  let seed=3859818199;
   const random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
-  const adjacency=new Map();
-  triangles.forEach((face,index)=>{for(let j=0;j<3;j++){const key=[face[j],face[(j+1)%3]].sort((a,b)=>a-b).join(":");if(!adjacency.has(key))adjacency.set(key,[]);adjacency.get(key).push(index);}});
-  const used=new Set();let flips=0;
-  for(const [key,pair]of adjacency){
-    if(flips===5)break;
-    if(random()<.82||pair.some(index=>used.has(index)))continue;
-    const [a,b]=key.split(":").map(Number),c=triangles[pair[0]].find(v=>v!==a&&v!==b),d=triangles[pair[1]].find(v=>v!==a&&v!==b);
-    if(adjacency.has([c,d].sort((a,b)=>a-b).join(":")))continue;
-    triangles[pair[0]]=[c,d,a];triangles[pair[1]]=[d,c,b];pair.forEach(index=>used.add(index));flips++;
-  }
   for(let i=0;i<vertices.length;i++){
-    const length=Math.hypot(...vertices[i]),unit=vertices[i].map(v=>v/length),radial=.965+random()*.065;
-    vertices[i]=Object.freeze(unit.map(v=>v*radial+(random()-.5)*.03));
+    const length=Math.hypot(...vertices[i]),radial=.965+random()*.065;
+    vertices[i]=Object.freeze(vertices[i].map(value=>value/length*radial+(random()-.5)*.03));
   }
-  const edges=new Map();
-  for(const f of triangles)for(let i=0;i<3;i++){
-    const pair=[f[i],f[(i+1)%3]].sort((a,b)=>a-b);edges.set(pair.join(':'),Object.freeze(pair));
-  }
-  return Object.freeze({id:'wake-mesh-14021-v3',vertices:Object.freeze(vertices),edges:Object.freeze([...edges.values()])});
+  return Object.freeze({id:'wake-mesh-v4',vertices:Object.freeze(vertices),edges:Object.freeze(edges.map(Object.freeze))});
 }
 function makeParticles(){
   // Focused central rising particle column (~54 particles) matching 30fps reference density & 260-650 px/s velocity.
@@ -82,18 +80,6 @@ function makeParticles(){
   }
   return Object.freeze(list);
 }
-function makeGrainPattern(ctx){
-  const grain=document.createElement('canvas');grain.width=128;grain.height=128;const g=grain.getContext('2d'),pixels=g.createImageData(128,128);let seed=20261021;
-  for(let i=0;i<pixels.data.length;i+=4){seed=(seed*1664525+1013904223)>>>0;const value=seed>>>24;pixels.data[i]=value;pixels.data[i+1]=value;pixels.data[i+2]=value;pixels.data[i+3]=95;}
-  g.putImageData(pixels,0,0);
-  return ctx.createPattern(grain,'repeat');
-}
-function makeGlow(ctx,color){
-  // Reference scene coordinates; the paint uses the canvas transform at fill time.
-  const glow=ctx.createRadialGradient(960,140,0,960,140,650);
-  glow.addColorStop(0,color);glow.addColorStop(1,'#00000000');
-  return glow;
-}
 const TIPS=Object.freeze([
   '终端提示 · 提问时把文件名和报错贴全，比让模型盲猜十轮省理智多了。',
   '终端提示 · 复杂重构先拆成小步验证，一步到位往往容易把“源石电路”干冒烟。',
@@ -112,10 +98,10 @@ function pickTip(customTip){
   if(typeof customTip==='string'&&customTip.trim())return customTip.trim();
   const key='deepseek-wake:last-tip';
   let lastIndex=-1;
-  try{const saved=localStorage.getItem(key);if(saved!==null)lastIndex=Number(saved);}catch{}
+  try{const saved=localStorage.getItem(key);if(saved!==null)lastIndex=Number(saved);}catch(error){console.debug('DeepSeek Wake: tip read unavailable',error);}
   let index=Math.floor(Math.random()*TIPS.length);
   if(TIPS.length>1&&index===lastIndex)index=(index+1+Math.floor(Math.random()*(TIPS.length-1)))%TIPS.length;
-  try{localStorage.setItem(key,String(index));}catch{}
+  try{localStorage.setItem(key,String(index));}catch(error){console.debug('DeepSeek Wake: tip write unavailable',error);}
   return TIPS[index];
 }
 function mount(options={}){
@@ -129,16 +115,17 @@ function mount(options={}){
   const userName=typeof config.userName==='string'?config.userName.trim():'';
   const abort=new AbortController();
   const sampleFrames=config.debug||config.manual,frameDurations=[];
-  let assets,activeTip,root,stage,canvas,header,ctx,mesh,projected,particles,grainPattern,lightGlow,darkGlow,audio,previousFocus,removal,resizeObserver;
-  let title,startButton,startGroup,node,nodePanel,connection,footer,infoCard,skip,progressSvg,progressTrack,progressLine,percentLeft,percentRight,infoCaption;
+  let activeTip,root,stage,canvas,header,ctx,mesh,projected,particles,audio,previousFocus,removal,resizeObserver;
+  let field,backdrop,transition,transitionUrl,font,holdTimer,nextIdleFrame=0;
+  let title,startButton,startGroup,node,connection,footer,infoCard,skip,progressBar,percentLeft,percentRight,infoCaption;
   let time=-1,idleTime=0,last=0,raf=0,confirmFrame=0,done=false,visible=false,state='WAIT_VISIBLE',exitReason=null;
-  let leaseTimer,leaseFailures=0,assetTimer,assetsReady=false,ready=false,backdropReady=false,transitionReady=false;
+  let leaseTimer,leaseFailures=0,assetTimer,assetsReady=false,ready=false;
   let claimStarted=false,claimToken,claimDeadline,confirmed=false,reduced,rate,exitStart;
   let claimRetryDeadline,claimRetryTimer,claimRetryLimitTimer;
-  let drawCount=0,canvasBounds,hudScale,layout,lastDragLeft,lastDragWidth;
+  let drawCount=0,hudScale,layout,canvasBounds,lastDragLeft,lastDragWidth;
   let frameTime,frameCy,frameRadius,frameRotation,frameDrop,frameProgress,frameDark,frameOpacity;
-  let lastTitleOpacity,lastButtonOpacity,lastHudOpacity,lastFooterOpacity,lastInfo,lastTrackOpacity,lastRightOpacity;
-  let lastPercent,lastLeftLabel,lastRightLabel,lastLabelY;
+  let lastTitleOpacity,lastButtonOpacity,lastHudOpacity,lastConnectionOpacity,lastInfo,lastTrackOpacity,lastRightOpacity;
+  let lastPercent;
   const guard=callback=>(...args)=>{if(!done){try{callback(...args);}catch(error){fail(error);}}};
   const controller={get mesh(){return mesh;},get root(){return root;},start:guard(start),dispose:()=>finish('dispose'),snapshot,seek:config.manual?guard(t=>{if(!root)return;time=t;render();}):undefined};
   global.DeepSeekWake.active=controller;
@@ -149,54 +136,85 @@ function mount(options={}){
     };
   }
   function initialize(){
-    assets=config.loadAssets?config.loadAssets():global.DeepSeekWakeAssets;
+    const {version,files}=config.assets??global.DeepSeekWakeAssets;
+    const path=(config.hostBase??'..')+'/assets/';
+    transitionUrl=path+files.transition;
     activeTip=pickTip(config.tip);
     root=document.createElement('div');root.id='deepseek-wake';root.tabIndex=-1;root.style.visibility='hidden';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label',config.brandCN+' · 启动动画');
     root.innerHTML=`
-    <canvas aria-hidden="true"></canvas>
+    <div class="wake-field" aria-hidden="true"></div>
+    <img class="wake-transition" alt="">
     <div class="wake-stage"><div class="wake-scene">
+      <div class="wake-backdrop" aria-hidden="true"><img class="wake-emblem" alt=""><span class="wake-backdrop-label"></span></div>
+      <canvas aria-hidden="true"></canvas>
       <div class="wake-title"><h1></h1><img class="wake-title-art" alt=""><div class="wake-english"></div></div>
-      <div class="wake-start-group"><button class="wake-start" type="button"></button><div class="wake-user"><span class="wake-user-tag">用户</span><span class="wake-user-name"></span></div></div>
-      <div class="wake-node-panel"></div>
-      <svg class="wake-progress-track" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
-        <path class="wake-progress-line"/>
-      </svg>
+      <div class="wake-start-group">
+        <button class="wake-start" type="button"></button>
+        <div class="wake-user"><span class="wake-user-tag">玩家</span><span class="wake-user-name"></span></div>
+      </div>
       <div class="wake-node"><small>终端</small><div class="wake-node-name">DSH</div><div class="wake-node-number"><sup>#</sup>0</div></div>
-      <div class="wake-info"><img class="wake-info-logo" alt=""><div class="wake-info-wordmark"></div></div>
+      <div class="wake-info" aria-hidden="true">
+        <svg viewBox="0 0 1920 960" fill="none">
+          <defs>
+            <pattern id="wake-dots" width="54" height="51" x="1077" y="353" patternUnits="userSpaceOnUse">
+              <circle cx="3" cy="3" r="2.5" fill="white"/>
+            </pattern>
+            <linearGradient id="wake-facet"><stop stop-color="#1a1719" stop-opacity=".5"/><stop offset="1" stop-color="#1a1719" stop-opacity="0"/></linearGradient>
+            <linearGradient id="wake-rule"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".46" stop-color="#fff"/></linearGradient>
+          </defs>
+          <path fill="url(#wake-facet)" d="M664 400L906 330V470H664ZM1120 414H1660L1120 540Z"/>
+          <path stroke="url(#wake-rule)" stroke-width="2" d="M94 454H1390M200 576H760M1130 225H1600"/>
+          <path stroke="#fff" stroke-width="2" d="M1332 50V350M1332 390V715" opacity=".7"/>
+          <rect x="1077" y="353" width="235" height="221" fill="url(#wake-dots)"/>
+          <path fill="#fff" d="M1056 448h13v13h-13zM1302 448h13v13h-13zM1350 448h13v13h-13zM732 570h13v13h-13zM1302 570h13v13h-13zM1350 570h13v13h-13zM732 698h13v13h-13zM1056 698h13v13h-13zM1302 698h13v13h-13zM1350 698h13v13h-13z"/>
+          <rect x="1376" y="434" width="43" height="43" fill="#867007" opacity=".76"/>
+        </svg>
+        <img class="wake-info-logo" alt=""><div class="wake-info-wordmark"></div>
+      </div>
     </div></div>
-    <svg class="wake-progress" viewBox="0 0 1920 960" aria-label="连接进度">
-      <text class="wake-percent-right"></text><text class="wake-percent-center"></text>
-    </svg>
+    <div class="wake-progress" aria-label="连接进度"><span class="wake-percent-center"></span><span class="wake-percent-right" aria-hidden="true"></span></div>
     <div class="wake-connection"></div>
-    <div class="wake-footer"><img class="wake-footer-brand" alt="DeepSeek"><span class="wake-copyright">©DEEPSEEK. All rights reserved</span><span class="wake-footer-version"></span></div>
-    <div class="wake-info-caption"><p class="wake-tip"></p><small>©DEEPSEEK. All rights reserved</small></div>
-    <div class="wake-skip">ESC / 跳过</div>`;
+    <div class="wake-footer">
+      <img class="wake-footer-brand" alt="DeepSeek"><span class="wake-copyright">© DEEPSEEK. All rights reserved.</span>
+      <button class="wake-skip" type="button" aria-keyshortcuts="Escape">Esc / 跳过</button>
+      <span class="wake-footer-version"></span>
+    </div>
+    <div class="wake-info-caption"><p class="wake-tip"></p></div>
+    <div class="wake-header" aria-hidden="true"></div>
+    <div class="wake-titlebar" aria-hidden="true"><div class="wake-drag-area"></div></div>`;
 
     const $=s=>root.querySelector(s);
     stage=$('.wake-stage');canvas=$('canvas');title=$('.wake-title');startButton=$('.wake-start');startGroup=$('.wake-start-group');
-    node=$('.wake-node');nodePanel=$('.wake-node-panel');connection=$('.wake-connection');footer=$('.wake-footer');infoCard=$('.wake-info');skip=$('.wake-skip');
-    progressSvg=$('.wake-progress');progressTrack=$('.wake-progress-track');progressLine=$('.wake-progress-line');
+    node=$('.wake-node');connection=$('.wake-connection');footer=$('.wake-footer');infoCard=$('.wake-info');skip=$('.wake-skip');
+    field=$('.wake-field');backdrop=$('.wake-backdrop');transition=$('.wake-transition');header=$('.wake-header');
+    progressBar=$('.wake-progress');
     percentLeft=$('.wake-percent-center');percentRight=$('.wake-percent-right');infoCaption=$('.wake-info-caption');
-    header=document.createElement('div');header.className='wake-header';header.setAttribute('aria-hidden','true');root.append(header);
-    const titlebar=document.createElement('div');titlebar.className='wake-titlebar';titlebar.setAttribute('aria-hidden','true');titlebar.innerHTML='<div class="wake-drag-area"></div>';root.append(titlebar);
     $('h1').textContent=config.brandCN;
     const titleArt=$('.wake-title-art'),customTitle=config.brandCN!=='深度求索';
-    if(customTitle)title.classList.add('custom');else titleArt.src=assets.title;
-    root.style.setProperty('--title-size',Math.min(136,1600/Array.from(config.brandCN).length)+'px');
-    root.style.setProperty('--track-y',TRACK_Y+'px');
+    if(customTitle)title.classList.add('custom');else titleArt.src=path+files.title;
+    root.style.setProperty('--title-chars',Array.from(config.brandCN).length);
+    root.style.setProperty('--english-chars',Array.from(config.brandEN).length);
     $('.wake-english').textContent=config.brandEN;startButton.textContent=config.startText;
     if(userName){$('.wake-user-name').textContent=userName;}else{$('.wake-user').hidden=true;}
     $('.wake-tip').textContent=activeTip;
-    $('.wake-footer-brand').src=assets.logo;$('.wake-info-logo').src=assets.badge;$('.wake-info-wordmark').textContent=config.brandEN;$('.wake-footer-version').textContent='Ver.'+assets.version;
-    connection.textContent='正在尝试与 DeepSeek Harness™ 取得连接';
+    $('.wake-emblem').src=path+files.badge+'#backdrop';
+    $('.wake-backdrop-label').textContent=config.brandEN;
+    $('.wake-footer-brand').src=path+files.logo;
+    $('.wake-info-logo').src=path+files.badge;
+    $('.wake-info-wordmark').textContent=config.brandEN;
+    $('.wake-footer-version').textContent='Ver.'+version;
+    connection.textContent='正在尝试与 DeepSeek Harness™ 取得神经连接';
+    font=new FontFace('Wake Geometric','url("'+path+files.font+'")',{display:'swap'});
+    document.fonts.add(font);
+    font.load().catch(error=>console.warn('DeepSeek Wake: font unavailable',error));
     ctx=canvas.getContext('2d');
     if(!ctx)throw new Error('DeepSeek Wake: Canvas 2D unavailable');
     mesh=makeMesh(); // The same object is retained by every IDLE / DROP / CONNECTING frame.
     projected=new Float32Array(mesh.vertices.length*3);
-    lightGlow=makeGlow(ctx,'#74808b38');darkGlow=makeGlow(ctx,'#9daeba65');
-    particles=makeParticles();grainPattern=makeGrainPattern(ctx);audio=global.DeepSeekWakeAudio.create(config);
+    particles=makeParticles();
+    audio=global.DeepSeekWakeAudio.create(config);
     reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    rate=reduced?4:1;exitStart=6.95+config.infoHoldSeconds*rate;
+    rate=reduced?4:1;exitStart=INFO_READY+config.infoHoldSeconds*rate;
     document.body.append(root);
     removal=new MutationObserver(guard(()=>{if(!root.isConnected)finish('removed');}));
     removal.observe(document.body,{childList:true});
@@ -205,23 +223,27 @@ function mount(options={}){
     window.addEventListener('resize',onResize);
     resizeObserver=new ResizeObserver(onResize);resizeObserver.observe(root,{box:'device-pixel-content-box'});
     global.navigator.windowControlsOverlay?.addEventListener('geometrychange',onResize);
-    startButton.addEventListener('click',onStartClick);root.addEventListener('click',onRootClick);
+    startButton.addEventListener('click',onStartClick);
+    skip.addEventListener('click',onSkipClick);
+    root.addEventListener('click',onRootClick);
     resize();
 
-    let titleDecoded=customTitle;
-    const titleReady=customTitle?undefined:titleArt.decode().then(()=>{
-      titleDecoded=true;if(!done)title.classList.remove('custom');
-    });
-    const backdrop=assets.decoded.badgeBackdrop.then(ok=>{backdropReady=ok;});
-    const transition=assets.decoded.transition.then(ok=>{transitionReady=ok;});
+    // Only the title gates the first frame. The other layers can paint as they arrive.
     const settle=guard(()=>{
-      if(assetsReady)return;
       clearTimeout(assetTimer);
-      if(!titleDecoded)title.classList.add('custom');
-      assetsReady=true;reveal();
+      assetsReady=true;
+      reveal();
     });
-    Promise.allSettled([assets.ready,titleReady,backdrop,transition]).then(settle);
-    assetTimer=setTimeout(settle,1500);
+    if(customTitle){queueMicrotask(settle);return;}
+    const showText=guard(()=>{title.classList.add('custom');settle();});
+    assetTimer=setTimeout(showText,350);
+    titleArt.decode().then(guard(()=>{
+      title.classList.remove('custom');
+      settle();
+    }),guard(error=>{
+      console.warn('DeepSeek Wake: title unavailable',error);
+      showText();
+    }));
   }
   function finish(reason){
     if(done)return;
@@ -229,7 +251,7 @@ function mount(options={}){
     if(global.DeepSeekWake.active===controller)global.DeepSeekWake.active=null;
     const cleanups=[
       ()=>cancelAnimationFrame(raf),()=>cancelAnimationFrame(confirmFrame),
-      ()=>clearTimeout(leaseTimer),()=>clearTimeout(assetTimer),()=>abort.abort(),
+      ()=>clearTimeout(leaseTimer),()=>clearTimeout(assetTimer),()=>clearTimeout(holdTimer),()=>abort.abort(),
       ()=>clearTimeout(claimRetryTimer),()=>clearTimeout(claimRetryLimitTimer),
       releaseClaim,()=>removal?.disconnect(),()=>resizeObserver?.disconnect(),
       ()=>window.removeEventListener('keydown',onKey,true),
@@ -240,7 +262,10 @@ function mount(options={}){
       ()=>global.navigator.windowControlsOverlay?.removeEventListener('geometrychange',onResize),
       ()=>root?.removeEventListener('click',onRootClick),
       ()=>startButton?.removeEventListener('click',onStartClick),
+      ()=>skip?.removeEventListener('click',onSkipClick),
       ()=>root?.remove(),()=>audio?.dispose(reason),
+      ()=>{if(canvas)canvas.width=0;},
+      ()=>{if(font)document.fonts.delete(font);},
       ()=>{if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});},
       ()=>config.onDone?.(reason)
     ];
@@ -252,14 +277,16 @@ function mount(options={}){
     audio.resume();
     time=0;last=performance.now();startButton.disabled=true;root.focus({preventScroll:true});
     render();
+    if(reduced&&!config.manual)raf=requestAnimationFrame(onTick);
   }
   function key(event){
     // Own only plain overlay controls; preserve host / browser / OS shortcuts.
     if(!visible||!ready||event.ctrlKey||event.metaKey||event.altKey||!['Enter','Escape','Tab'].includes(event.key))return;
     event.stopImmediatePropagation();event.preventDefault();
-    if(event.key==='Escape')finish('escape');
+    if(event.key==='Escape'||(event.key==='Enter'&&event.target===skip))finish('escape');
     else if(event.key==='Enter')start();
-    else if(event.key==='Tab') (time<0?startButton:root).focus({preventScroll:true});
+    else if(time<0&&event.target!==startButton)startButton.focus({preventScroll:true});
+    else (time<INFO_IN?skip:root).focus({preventScroll:true});
   }
   function focus(event){if(visible&&ready&&!root.contains(event.target)) (time<0?startButton:root).focus({preventScroll:true});}
   function pagehide(){finish('pagehide');}
@@ -340,9 +367,10 @@ function mount(options={}){
     leaseTimer=setTimeout(pollLease,1000);
   }
   function showFrame(){
-    last=performance.now();root.style.visibility='visible';render();
+    last=performance.now();nextIdleFrame=last+1000/30;
+    root.style.visibility='visible';render();
     if(done)return;
-    audio.setVisible(true);if(!config.manual)raf=requestAnimationFrame(onTick);
+    audio.setVisible(true);schedule();
     if(time<0)root.focus({preventScroll:true});
   }
   function reveal(){
@@ -361,9 +389,13 @@ function mount(options={}){
     }else rememberShown();
   }
   function visibility(){
-    visible=document.visibilityState==='visible';cancelAnimationFrame(raf);
+    visible=document.visibilityState==='visible';cancelAnimationFrame(raf);clearTimeout(holdTimer);
     if(!visible){
       if(claimStarted&&!confirmed){finish('hidden');return;}
+      // During the static tip no frame updates the clock. Keep the time already read.
+      if(!config.manual&&time>=INFO_READY&&time<exitStart){
+        time=Math.min(exitStart,time+(performance.now()-last)*rate/1000);
+      }
       audio?.setVisible(false);state=ready?'PAUSED':'WAIT_VISIBLE';return;
     }
     if(config.hostBase&&!claimStarted){
@@ -383,8 +415,10 @@ function mount(options={}){
     const width=Math.max(1,viewWidth),height=Math.max(1,viewHeight),dpr=Math.min(devicePixelRatio||1,2);
     const controls=global.navigator.windowControlsOverlay;
     const area=controls?.visible?controls.getTitlebarAreaRect():null;
-    const nativeTitlebarHeight=area?.height||parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-windows-titlebar-height'))||40;
-    const titlebarHeight=Math.min(nativeTitlebarHeight,height-1),contentHeight=height-titlebarHeight;
+    const nativeHeight=area?.height??parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-windows-titlebar-height'));
+    const defaultHeight=config.hostBase?40:0;
+    const titlebarHeight=Math.min(Number.isFinite(nativeHeight)?nativeHeight:defaultHeight,height-1);
+    const contentHeight=height-titlebarHeight;
     const dragLeft=area?Math.min(viewWidth,area.x):0;
     const dragWidth=area?Math.min(viewWidth-dragLeft,area.width):Math.max(0,viewWidth-160);
     if(dragLeft!==lastDragLeft){root.style.setProperty('--drag-left',dragLeft+'px');lastDragLeft=dragLeft;}
@@ -392,113 +426,128 @@ function mount(options={}){
     const viewportChanged=!layout||viewWidth!==layout.width||viewHeight!==layout.height;
     const layoutChanged=viewportChanged||titlebarHeight!==layout.titlebarHeight;
     if(layoutChanged){
-      const headerBand=contentHeight*(102/920),headerHeight=titlebarHeight+headerBand;
-      const footerHeight=Math.min(Math.max(82,height*142/960),160,contentHeight*.24);
+      // The game occupies rows 36–923. Its two 106 px bands frame a 676 px scene.
+      const headerBand=contentHeight*106/888;
+      const footerHeight=Math.min(Math.max(60,headerBand),contentHeight*.2);
+      const headerHeight=titlebarHeight+headerBand;
       const visualHeight=height-headerHeight-footerHeight;
-      // In the reference, rows 142–817 form the central, unobscured scene.
-      const scale=Math.min(width/1920,visualHeight/676);
-      const sceneTop=headerHeight+(visualHeight-960*scale)/2,sceneLeft=(width-1920*scale)/2;
-      const safeX=Math.min(40,Math.max(12,viewWidth*.02),viewWidth*.05);
-      hudScale=Math.min(1,width/300,visualHeight/400);
-      const progressY=sceneTop+TRACK_Y*scale;
-      root.style.setProperty('--track-width',width/scale+'px');
+      const scale=Math.min(width/720,visualHeight/676);
+      const centerY=headerHeight+visualHeight/2;
+      const safeX=Math.min(40,Math.max(12,viewWidth*.018),viewWidth*.05);
+      hudScale=Math.min(1,width/320,visualHeight/294);
+      const progressY=centerY+(TRACK_Y-480)*scale;
       layout={width:viewWidth,height:viewHeight,sceneScale:scale,safeX,centerX:viewWidth/2,progressY,titlebarHeight,footerHeight};
       root.style.setProperty('--safe-x',safeX+'px');root.style.setProperty('--scene-scale',scale);
       root.style.setProperty('--hud-scale',hudScale);
-      root.style.setProperty('--footer-scale',Math.min(1,width/240,footerHeight/82));
+      root.style.setProperty('--footer-scale',Math.min(1,width/300,footerHeight/86));
       root.style.setProperty('--footer-height',footerHeight+'px');root.style.setProperty('--titlebar-height',titlebarHeight+'px');
       root.style.setProperty('--header-height',headerHeight+'px');root.style.setProperty('--header-band',headerBand+'px');
-      if(viewportChanged)progressSvg.setAttribute('viewBox','0 0 '+width+' '+height);
-      stage.style.transform='translateY('+((headerHeight-footerHeight)/2)+'px) scale('+scale+')';
-      canvasBounds={left:-sceneLeft/scale,top:-sceneTop/scale,width:width/scale,height:height/scale};
+      stage.style.transform='translateY('+(centerY-height/2)+'px) scale('+scale+')';
+      // Clip to the viewport in scene coordinates. A tall window can show negative rows.
+      const w=Math.min(1040,width/scale);
+      const top=Math.max(-700,480+(titlebarHeight-centerY)/scale);
+      canvasBounds={left:960-w/2,top,width:w,height:818-top};
+      canvas.style.left=canvasBounds.left+'px';
+      canvas.style.top=top+'px';
+      canvas.style.width=w+'px';
+      canvas.style.height=canvasBounds.height+'px';
+      progressBar.style.top=progressY+'px';
+      progressBar.style.setProperty('--label-y',scale<.75*hudScale?'100%':'-100%');
     }
-    const nextW=Math.max(1,Math.round(viewWidth*dpr)),nextH=Math.max(1,Math.round(viewHeight*dpr));
+    if(!config.manual&&time>=INFO_IN)return;
+    const pixels=Math.min(2,layout.sceneScale*dpr);
+    const nextW=Math.max(1,Math.round(canvasBounds.width*pixels));
+    const nextH=Math.max(1,Math.round(canvasBounds.height*pixels));
     const widthChanged=nextW!==canvas.width,heightChanged=nextH!==canvas.height;
     if(widthChanged)canvas.width=nextW;
     if(heightChanged)canvas.height=nextH;
-    if((layoutChanged||widthChanged||heightChanged)&&ready&&visible)render();
+    if(layoutChanged||widthChanged||heightChanged){
+      const sx=nextW/canvasBounds.width,sy=nextH/canvasBounds.height;
+      ctx.setTransform(sx,0,0,sy,-canvasBounds.left*sx,-canvasBounds.top*sy);
+      if(ready&&visible)render();
+    }
+  }
+  function schedule(){
+    if(done||config.manual||(time<0&&reduced))return;
+    if(time>=INFO_READY&&time<exitStart){
+      // No moving pixels during the reading pause. Visibility changes pause this timer too.
+      holdTimer=setTimeout(onTick,(exitStart-time)*1000/rate);
+    }else raf=requestAnimationFrame(onTick);
   }
   function tick(){
     if(done||!visible)return;
-    // RAF's frame timestamp may precede the click that reset last in this frame.
     const now=performance.now();
-    const dt=(now-last)/1000;last=now;
-    if(time>=0)time+=dt*rate;else idleTime+=dt;
+    if(time<0&&now<nextIdleFrame-1){
+      raf=requestAnimationFrame(onTick);
+      return;
+    }
+    const dt=(now-last)/1000;
+    last=now;
+    if(time<0){
+      idleTime+=dt;
+      nextIdleFrame=Math.max(nextIdleFrame+1000/30,now+1000/60);
+    }else time+=dt*rate;
     render();
-    if(!done)raf=requestAnimationFrame(onTick);
+    schedule();
   }
   function render(){
     const begin=sampleFrames?performance.now():0,t=time<0?0:time;
     const drop=curve(t,DROP_KEYS);
-    const cy=lerp(-290,480,drop),radius=curve(t,RADIUS_KEYS);
-    const rotation=.27+(reduced?0:idleTime*.04+t*.18+drop*.45);
-    const dark=smooth((t-.39)/.22),buttonOpacity=time<0?1:1-smooth(t/.33),titleOpacity=1-smooth((t-.40)/.25);
-    const hud=smooth((t-.62)/.28),progress=100*clamp((t-1.43)/4.4);
-    const connectionOpacity=1-smooth((t-6.43)/.22),info=smooth((t-6.67)/.28),opacity=1-smooth((t-exitStart)/.4);
-    state=time<0?'IDLE':t<.43?'CLICK_FEEDBACK':t<1.43?'TRANSITION_DROP':t<6.43?'CONNECTING':t<6.67?'COMPLETE_OUT':t<exitStart?'INFO_CARD':'EXITING';
+    const cy=lerp(-202,480,drop),radius=curve(t,RADIUS_KEYS);
+    const rotation=-.2+(reduced?0:idleTime*.13+t*.23+drop*.37);
+    const dark=smooth((t-.48)/.22),buttonOpacity=time<0?1:1-smooth(t/.45),titleOpacity=1-smooth((t-.48)/.22);
+    const hud=smooth((t-.65)/.32),progress=curve(t,PROGRESS_KEYS);
+    const connectionOpacity=1-smooth((t-FADE_OUT)/(INFO_IN-FADE_OUT));
+    const info=smooth((t-INFO_IN)/(INFO_READY-INFO_IN)),opacity=1-smooth((t-exitStart)/.4);
+    state=time<0?'IDLE':t<.43?'CLICK_FEEDBACK':t<1.43?'TRANSITION_DROP':t<FADE_OUT?'CONNECTING':t<INFO_IN?'COMPLETE_OUT':t<exitStart?'INFO_CARD':'EXITING';
     if(opacity!==frameOpacity)root.style.opacity=opacity;
-    const sceneTitleOpacity=titleOpacity*connectionOpacity,hudOpacity=hud*connectionOpacity,footerOpacity=(1-info)*connectionOpacity;
-    if(sceneTitleOpacity!==lastTitleOpacity){title.style.opacity=sceneTitleOpacity;lastTitleOpacity=sceneTitleOpacity;}
+    if(titleOpacity!==lastTitleOpacity){title.style.opacity=titleOpacity;lastTitleOpacity=titleOpacity;}
     if(buttonOpacity!==lastButtonOpacity){startGroup.style.opacity=buttonOpacity;lastButtonOpacity=buttonOpacity;}
     if(frameTime===undefined||(time<0)!==(frameTime<0))startGroup.style.pointerEvents=time<0?'auto':'none';
-    if(hudOpacity!==lastHudOpacity){node.style.opacity=hudOpacity;nodePanel.style.opacity=hudOpacity;connection.style.opacity=hudOpacity;lastHudOpacity=hudOpacity;}
-    if(footerOpacity!==lastFooterOpacity){footer.style.opacity=footerOpacity;skip.style.opacity=footerOpacity;lastFooterOpacity=footerOpacity;}
-    if(info!==lastInfo){infoCard.style.opacity=info;infoCaption.style.opacity=info;header.style.opacity=1-info;lastInfo=info;}
-    const {width:vw,centerX,progressY}=layout;
-    const end=centerX*progress/100,trackOpacity=smooth((t-1.43)/.14)*connectionOpacity;
-    if(trackOpacity!==lastTrackOpacity){progressSvg.style.opacity=trackOpacity;progressTrack.style.opacity=trackOpacity;lastTrackOpacity=trackOpacity;}
+    const hudOpacity=hud*connectionOpacity;
+    if(hudOpacity!==lastHudOpacity){node.style.opacity=hudOpacity;connection.style.opacity=hudOpacity;lastHudOpacity=hudOpacity;}
+    if(dark!==frameDark){
+      field.style.setProperty('--dark',dark);
+      header.style.setProperty('--dark',dark);
+      footer.style.setProperty('--dark',dark);
+    }
+    if(connectionOpacity!==lastConnectionOpacity||dark!==frameDark)backdrop.style.opacity=lerp(.94,.105,dark)*connectionOpacity;
+    if(connectionOpacity!==lastConnectionOpacity){
+      footer.style.visibility=connectionOpacity>0?'visible':'hidden';
+      field.style.opacity=canvas.style.opacity=footer.style.opacity=header.style.opacity=connectionOpacity;
+      if(connectionOpacity===0&&!config.manual)canvas.width=0;
+      lastConnectionOpacity=connectionOpacity;
+    }
+    if(info!==lastInfo){
+      transition.style.opacity=infoCard.style.opacity=infoCaption.style.opacity=info;
+      lastInfo=info;
+    }
+    const trackOpacity=smooth((t-1.43)/.14)*connectionOpacity;
+    if(trackOpacity!==lastTrackOpacity){progressBar.style.opacity=trackOpacity;lastTrackOpacity=trackOpacity;}
     if(progress!==frameProgress){
-      // The track spans the viewport but shares the panel's stacking context.
-      const half=progress/2;
-      progressLine.setAttribute('d',progress===100?'M0 .5H100':'M0 .5H'+half+'M100 .5H'+(100-half));
+      progressBar.style.setProperty('--end',progress/2+'%');
+      const percent=Math.floor(progress);
+      if(percent!==lastPercent){percentLeft.textContent=percentRight.textContent=percent+'%';lastPercent=percent;}
     }
-    const inset=Math.min(centerX,27*hudScale);
-    const leftLabel=Math.max(inset,end),rightLabel=vw-leftLabel;
-    // Small scenes have insufficient space between #0 and the line for a HUD-sized label.
-    const labelY=progressY+(layout.sceneScale < .75*hudScale ? 18 : -8)*hudScale;
-    if(leftLabel!==lastLeftLabel){percentLeft.setAttribute('x',leftLabel);lastLeftLabel=leftLabel;}
-    if(rightLabel!==lastRightLabel){percentRight.setAttribute('x',rightLabel);lastRightLabel=rightLabel;}
-    if(labelY!==lastLabelY){percentLeft.setAttribute('y',labelY);percentRight.setAttribute('y',labelY);lastLabelY=labelY;}
-    const percent=Math.floor(progress);
-    if(percent!==lastPercent){percentLeft.textContent=percentRight.textContent=percent+'%';lastPercent=percent;}
-    const rightOpacity=smooth(((rightLabel-leftLabel)/hudScale-42)/14);
+    const rightOpacity=smooth((layout.width*(1-progress/100)/hudScale-42)/14);
     if(rightOpacity!==lastRightOpacity){percentRight.style.opacity=rightOpacity;lastRightOpacity=rightOpacity;}
-    if(dark!==frameDark)root.style.setProperty('--wake-header-fill','linear-gradient(to bottom,rgba(7,5,9,'+lerp(.75,.86,dark)+') 55%,rgba(7,5,9,'+lerp(.54,.86,dark)+') calc(100% - 3px),rgba(7,5,9,'+lerp(.08,.86,dark)+') 100%)');
-    if(frameDark===undefined||(dark>.5)!==(frameDark>.5))root.style.setProperty('--wake-footer-fill',dark>.5?'#080609':'linear-gradient(#605e61,#414044 40%)');
-    frameTime=time;frameCy=cy;frameRadius=radius;frameRotation=rotation;frameDrop=drop;frameProgress=progress;frameDark=dark;frameOpacity=opacity;
-    const {left,top,width,height}=canvasBounds,scaleX=canvas.width/width,scaleY=canvas.height/height;
-    ctx.setTransform(scaleX,0,0,scaleY,-left*scaleX,-top*scaleY);
-    ctx.clearRect(left,top,width,height);
-    ctx.save();ctx.beginPath();ctx.rect(left,top,width,height);ctx.clip();
-    const channel=Math.round(lerp(238,24,dark));ctx.fillStyle=`rgb(${channel},${channel-2},${channel+1})`;ctx.fillRect(left,top,width,height);
-    if(connectionOpacity>0)drawConnection(t,drop,cy,radius,rotation,dark,connectionOpacity);
-    ctx.globalAlpha=1;
-    if(connectionOpacity<1){ctx.fillStyle=`rgba(0,0,0,${1-connectionOpacity})`;ctx.fillRect(left,top,width,height);}
-    if(info>0){
-      ctx.globalAlpha=info;
-      const cover=Math.max(width/1920,height/960);
-      if(transitionReady)ctx.drawImage(assets.images.transition,left+(width-1920*cover)/2,top+(height-960*cover)/2,1920*cover,960*cover);
-      else{ctx.fillStyle='#59635e';ctx.fillRect(left,top,width,height);}
-      ctx.fillStyle='#171e1d55';ctx.beginPath();ctx.moveTo(664,400);ctx.lineTo(906,330);ctx.lineTo(906,470);ctx.lineTo(664,470);ctx.fill();
-      ctx.strokeStyle='#f8f6ec99';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(94,454);ctx.lineTo(1390,454);ctx.moveTo(1332,220);ctx.lineTo(1332,715);ctx.moveTo(200,576);ctx.lineTo(760,576);ctx.moveTo(1130,225);ctx.lineTo(1600,225);ctx.stroke();
-      ctx.fillStyle='#fffde9';for(let y=350;y<610;y+=50)for(let x=1060;x<1350;x+=54){const s=(x+y)%4===0?6:2.5;ctx.fillRect(x,y,s,s);}
-      ctx.globalAlpha=1;
+    if(time>=0&&transitionUrl){
+      transition.src=transitionUrl;
+      transitionUrl=null;
     }
-    ctx.restore();
-    drawCount++;
+    frameTime=time;frameCy=cy;frameRadius=radius;frameRotation=rotation;frameDrop=drop;frameProgress=progress;frameDark=dark;frameOpacity=opacity;
+    if(connectionOpacity>0){
+      ctx.clearRect(canvasBounds.left,canvasBounds.top,canvasBounds.width,canvasBounds.height);
+      drawConnection(t,drop,cy,radius,rotation,dark);
+      drawCount++;
+    }
     if(sampleFrames){frameDurations.push(performance.now()-begin);if(frameDurations.length>600)frameDurations.shift();}
     if(t>=exitStart+.2)audio.fadeOut(Math.max(0,exitStart+.4-t));
     if(t>=exitStart+.4)finish('complete');
   }
-  function drawConnection(t,drop,cy,radius,rotation,dark,connectionOpacity){
-    const {left,top,width,height}=canvasBounds;
-    ctx.globalAlpha=connectionOpacity;
-    ctx.fillStyle=dark>.5?darkGlow:lightGlow;ctx.fillRect(left,top,width,height);
-    if(backdropReady){ctx.save();ctx.globalAlpha=lerp(.82,.11,dark)*connectionOpacity;ctx.drawImage(assets.images.badgeBackdrop,lerp(732.5,750,dark),lerp(137,158,dark),lerp(455,420,dark),lerp(398.67,368,dark));ctx.restore();}
-    ctx.save();ctx.globalAlpha=.09;ctx.fillStyle=grainPattern;ctx.fillRect(left,top,width,height);ctx.restore();
-    ctx.save();
+  function drawConnection(t,drop,cy,radius,rotation,dark){
     // Compose the original Y, X, Z rotations into one matrix per frame.
-    const phase=idleTime+t,rx=.22+drop*.36+(reduced?0:Math.sin(phase*.1)*.05),ry=rotation,rz=-.13+drop*.12;
+    const phase=idleTime+t,rx=.36+drop*.2+(reduced?0:Math.sin(phase*.1)*.05),ry=rotation,rz=-.24+drop*.19;
     const sx=Math.sin(rx),cx=Math.cos(rx),sy=Math.sin(ry),cosY=Math.cos(ry),sz=Math.sin(rz),cz=Math.cos(rz);
     const m00=cz*cosY-sz*sx*sy,m01=-sz*cx,m02=cz*sy+sz*sx*cosY;
     const m10=sz*cosY+cz*sx*sy,m11=cz*cx,m12=sz*sy-cz*sx*cosY;
@@ -512,45 +561,56 @@ function mount(options={}){
       projected[j+1]=cy+(m10*x+m11*y+m12*z)*radius;
       projected[j+2]=m20*x+m21*y+m22*z;
     }
-    const widthFactor=lerp(1.35,1,drop);
+    const widthFactor=lerp(1.6,1,drop),cutoff=canvasBounds.top-5;
+    // A moving highlight sweeps around the rim as the mesh turns.
+    const angle=reduced?0:(t-1.43)*2.22;
+    const lightX=Math.cos(angle)*dark/(2*radius),lightY=Math.sin(angle)*dark/(2*radius);
+    ctx.strokeStyle='#ffda23';
     for(let edge=0;edge<edges.length;edge++){
-      const pair=edges[edge],p=pair[0]*3,q=pair[1]*3,variation=.78+((edge*37)%23)/100;
-      const depth=(projected[p+2]+projected[q+2])/2;
-      ctx.strokeStyle=`rgba(255,223,37,${clamp(lerp(.14,1,(depth+1)/2)*variation)})`;ctx.lineWidth=lerp(1.1,3.7,(depth+1)/2)*variation*widthFactor;
+      const pair=edges[edge],p=pair[0]*3,q=pair[1]*3;
+      if(projected[p+1]<cutoff&&projected[q+1]<cutoff)continue;
+      const depth=(projected[p+2]+projected[q+2]+2)/4;
+      const light=(projected[p]+projected[q]-1920)*lightX+(projected[p+1]+projected[q+1]-2*cy)*lightY;
+      const variation=.78+((edge*37)%23)/100;
+      ctx.globalAlpha=clamp((.25+depth+.42*light-.23*dark)*variation);
+      ctx.lineWidth=lerp(1.25,4,depth)*variation*widthFactor;
       ctx.beginPath();ctx.moveTo(projected[p],projected[p+1]);ctx.lineTo(projected[q],projected[q+1]);ctx.stroke();
     }
-    for(let j=0;j<projected.length;j+=9){if(projected[j+2]>.08){ctx.fillStyle='#f2d439';ctx.beginPath();ctx.arc(projected[j],projected[j+1],3.5,0,Math.PI*2);ctx.fill();}}
-    ctx.restore();
+    ctx.fillStyle='#ffe055';
+    for(let j=0;j<projected.length;j+=6){
+      if(projected[j+1]<cutoff)continue;
+      ctx.globalAlpha=clamp(.58+projected[j+2]*.53);
+      ctx.beginPath();ctx.arc(projected[j],projected[j+1],4.3,0,Math.PI*2);ctx.fill();
+    }
     const motion=reduced?0:phase;
     const surge=Math.max(0,t-.4),ramp=surge<.3?(surge*surge)/.6:surge-.15;
     const particlePhase=reduced?0:phase+.22*ramp;
     const stretch=1.1+dark*.22;
     for(let i=0;i<particles.length;i++){
       const p=particles[i],span=800;
-      const life=((p.y0+particlePhase*p.vy/span)%1+1)%1;
+      const life=(p.y0+particlePhase*p.vy/span)%1;
       const fade=smooth(life/.10)*smooth((1-life)/.14);
       if(fade<=.01)continue;
       const twinkle=.82+.18*Math.sin(motion*3.5+p.phase);
       const fan=(p.bx-960)*.42*life;
       const px=p.bx+fan+Math.sin(motion*p.freq+p.phase)*p.sway;
       const py=870-life*span;
-      const a=p.alpha*fade*twinkle*lerp(p.hero?.96:.42,1,dark);
-      ctx.save();
-      ctx.translate(px,py);
-      ctx.rotate(p.hero?p.rot+motion*p.spin:Math.atan2(fan,span));
-      ctx.fillStyle=p.warm&&dark>.35?`rgba(255,248,214,${a})`:`rgba(255,255,255,${a})`;
+      ctx.globalAlpha=p.alpha*fade*twinkle*lerp(p.hero?.96:.42,1,dark);
+      ctx.fillStyle=p.warm&&dark>.35?'#fff8d6':'#fff';
+      ctx.beginPath();
       if(p.hero){
-        ctx.beginPath();
-        ctx.moveTo(-p.rx,0);ctx.lineTo(0,-p.ry*stretch);ctx.lineTo(p.rx*1.05,.15*p.ry);ctx.lineTo(-.15*p.rx,p.ry*stretch);
-        ctx.closePath();ctx.fill();
-      }else{
-        ctx.beginPath();ctx.ellipse(0,0,p.rx,p.ry*stretch,0,0,Math.PI*2);ctx.fill();
-      }
-      ctx.restore();
+        const angle=p.rot+motion*p.spin,sin=Math.sin(angle),cos=Math.cos(angle);
+        const dx=p.rx*cos,dy=p.rx*sin,ax=p.ry*stretch*sin,ay=p.ry*stretch*cos;
+        ctx.moveTo(px-dx,py-dy);ctx.lineTo(px+ax,py-ay);
+        ctx.lineTo(px+dx,py+dy);ctx.lineTo(px-ax,py+ay);
+      }else ctx.ellipse(px,py,p.rx,p.ry*stretch,0,0,Math.PI*2);
+      ctx.fill();
     }
+    ctx.globalAlpha=1;
   }
   const onKey=guard(key),onFocus=guard(focus),onResize=guard(resize),onVisibility=guard(visibility),onTick=guard(tick);
   const onStartClick=guard(event=>{event.stopImmediatePropagation();start();});
+  const onSkipClick=guard(event=>{event.stopImmediatePropagation();finish('escape');});
   const onRootClick=guard(event=>{audio.resume();event.stopPropagation();});
   try{
     window.addEventListener('pagehide',pagehide);

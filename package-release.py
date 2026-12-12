@@ -66,7 +66,7 @@ def bundle_files(manifest):
                 raise ValueError(f'Unsafe or local bundle path: {path}')
             if path.is_file():
                 files[f'package/{relative.as_posix()}'] = path
-    for name in ('index.js', 'cordis.patch.yml', 'shared/config.js', 'shared/package.json',
+    for name in ('index.js', 'cordis.patch.yml', 'shared/assets.js', 'shared/config.js', 'shared/package.json',
                  manifest['icon'].removeprefix('./')):
         if f'package/{name}' not in files:
             raise ValueError(f'Required bundle file not listed in plugin/package.json: {name}')

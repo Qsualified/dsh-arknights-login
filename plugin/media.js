@@ -17,30 +17,52 @@ export function mediaDirectory(config={}){
 }
 export function scanMedia(config,base,warn){
   const host=wakeConfig.validate('host',config),directory=resolveDirectory(host.mediaDir),files=new Map(),catalog={voices:[],bgm:null};
+  let root;
+  try{root=realpathSync(directory);}
+  catch(error){
+    if(error.code!=='ENOENT')warn('Audio directory unavailable: '+error.message);
+    return {directory,settings:wakeConfig.mergeHost(host,{}),catalog,files};
+  }
   let persisted={};
+  const settingsFile=join(root,'settings.json');
   try{
-    const root=realpathSync(directory);
-    const settingsFile=join(root,'settings.json');
+    if(!lstatSync(settingsFile).isFile())throw Error('settings.json must be a regular file');
+    const values=JSON.parse(readFileSync(settingsFile,'utf8').replace(/^\uFEFF/,''));
+    persisted=wakeConfig.validate('file',values);
+  }catch(error){if(error.code!=='ENOENT')warn('Audio settings ignored: '+error.message);}
+
+  const settings=wakeConfig.mergeHost(host,persisted);
+  function add(file,info,role){
+    const mime=types[extname(file).toLowerCase()];
+    if(!info.isFile()||!mime||!inside(root,file)){
+      warn('Skipped unsupported or linked audio: '+basename(file));
+      return;
+    }
+    const url=base+'/audio/'+randomUUID();
+    files.set(url,{path:file,root,mime});
+    const item={name:basename(file),url};
+    if(role==='voice')catalog.voices.push(item);
+    else catalog.bgm=item;
+  }
+  if(settings.bgmEnabled){
     try{
-      const s=lstatSync(settingsFile);if(!s.isFile()||s.isSymbolicLink())throw Error('settings.json must be a regular file');
-      const values=JSON.parse(readFileSync(settingsFile,'utf8').replace(/^\uFEFF/,''));
-      persisted=wakeConfig.validate('file',values);
-    }catch(error){if(error.code!=='ENOENT')warn('Audio settings ignored: '+error.message);}
-    const add=(file,role)=>{
-      const info=lstatSync(file),canonical=realpathSync(file),mime=types[extname(file).toLowerCase()];
-      if(!info.isFile()||info.isSymbolicLink()||!inside(root,canonical)||!mime){warn('Skipped unsupported or linked audio: '+basename(file));return;}
-      const url=base+'/audio/'+randomUUID();files.set(url,{path:canonical,root,mime});const item={name:basename(file),url};if(role==='voice')catalog.voices.push(item);else catalog.bgm=item;
-    };
-    const bgms=persisted.bgmFile?[persisted.bgmFile]:readdirSync(root).filter(name=>/^BGM\.[^.]+$/i.test(name)&&types[extname(name).toLowerCase()]).sort();
-    if(bgms.length>1)warn('Multiple BGM files: set bgmFile in settings.json; BGM disabled for this launch');
-    if(bgms.length===1)try{add(join(root,bgms[0]),'bgm');}catch(error){warn('BGM unavailable: '+error.message);}
+      const bgms=settings.bgmFile?[settings.bgmFile]:readdirSync(root).filter(name=>/^BGM\.[^.]+$/i.test(name)&&types[extname(name).toLowerCase()]);
+      if(bgms.length>1)warn('Multiple BGM files: set bgmFile in settings.json; BGM disabled for this launch');
+      if(bgms.length===1){
+        const file=join(root,bgms[0]);
+        add(file,lstatSync(file),'bgm');
+      }
+    }catch(error){warn('BGM unavailable: '+error.message);}
+  }
+  if(settings.voiceEnabled){
     const voice=join(root,'voice');
     try{
-      if(!inside(root,realpathSync(voice))||lstatSync(voice).isSymbolicLink())throw Error('voice must remain inside the media directory');
-      for(const name of readdirSync(voice).sort())try{add(join(voice,name),'voice');}catch(error){warn('Voice unavailable: '+name+': '+error.message);}
+      if(lstatSync(voice).isSymbolicLink()||!inside(root,realpathSync(voice)))throw Error('voice must remain inside the media directory');
+      // Dirents already distinguish files from links. Recheck the chosen path when opening the stream.
+      for(const entry of readdirSync(voice,{withFileTypes:true}))add(join(voice,entry.name),entry,'voice');
     }catch(error){if(error.code!=='ENOENT')warn('Voice directory unavailable: '+error.message);}
-  }catch(error){warn('Audio directory unavailable; animation stays usable: '+error.message);}
-  return {directory,settings:wakeConfig.mergeHost(host,persisted),catalog,files};
+  }
+  return {directory,settings,catalog,files};
 }
 function byteRange(value,size){
   const match=/^bytes=(\d*)-(\d*)$/i.exec(value);

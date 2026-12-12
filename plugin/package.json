@@ -1,6 +1,6 @@
 {
   "name": "dsh-arknights-login",
-  "version": "1.7.7",
+  "version": "1.7.8",
   "icon": "assets/amiya-logo.png",
   "description": "DeepSeek 开始唤醒：同一黄色线框网格下降、连接进度与工作区揭幕",
   "type": "module",
@@ -11,7 +11,6 @@
   },
   "files": [
     "index.js",
-    "assets.js",
     "assets",
     "overlay.js",
     "overlay.css",
@@ -21,6 +20,7 @@
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
     "audio.js",
+    "shared/assets.js",
     "shared/config.js",
     "shared/package.json",
     "media.js",

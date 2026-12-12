@@ -88,7 +88,7 @@ async function fixture(t){
       querySelector(selector){return this.children.find(child=>selector.startsWith('.')?child.classes.includes(selector.slice(1)):child.tag===selector);}
     });
     const body=element('body');
-    const document={...documentEvents,body,documentElement:element('html'),visibilityState:'visible',fonts:{add:noop},
+    const document={...documentEvents,body,documentElement:element('html'),visibilityState:'visible',fonts:new Set(),
       getElementById:id=>body.children.find(child=>child.id===id)??null,
       createElement(tag){created.push(tag);return element(tag);}
     };
@@ -186,6 +186,7 @@ function cleaned(window,reason){
   if(reason)assert.equal(window.controller.snapshot().exitReason,reason);
   assert.deepEqual(window.document.body.children,[]);
   assert.equal(window.frames.size,0);
+  assert.equal(window.document.fonts.size,0);
   assert.equal(window.timerCount,0);
   assert.equal(window.listenerCount,0);
 }
@@ -212,6 +213,55 @@ async function confirmAfterPaint(host,winner){
   assert.deepEqual(host.rows(),[],'Host must stop injection once the frame is confirmed');
   assert.deepEqual(winner.logs,[]);
 }
+
+test('the transition loads on start and the reading pause releases the canvas without losing time on hide',async t=>{
+  const host=await fixture(t);
+  const window=host.open('A');
+  await flush();
+  await confirmAfterPaint(host,window);
+  const {controller}=window;
+  const {root,mesh}=controller;
+  const canvas=root.querySelector('canvas');
+  const background=root.querySelector('.wake-transition');
+  assert.equal(background.src,undefined);
+  assert.ok(canvas.width*canvas.height<1000*800);
+  assert.equal(window.document.fonts.size,1);
+
+  controller.start();
+  assert.match(background.src,/\/assets\/transition-background\.webp$/);
+  await host.advance(1700);
+  await host.frame(window);
+  assert.equal(controller.mesh,mesh);
+  assert.equal(controller.snapshot().progress,10);
+  await host.advance(1300);
+  await host.frame(window);
+  assert.equal(controller.snapshot().progress,60);
+  await host.advance(1000);
+  await host.frame(window);
+  assert.equal(controller.snapshot().progress,100);
+  assert.equal(root.querySelector('.wake-percent-right').style.opacity,0);
+
+  await host.advance(1000);
+  await host.frame(window);
+  const card=controller.snapshot();
+  assert.equal(card.state,'INFO_CARD');
+  assert.equal(window.frames.size,0);
+  assert.equal(canvas.width,0);
+  await host.advance(900);
+  window.hide();
+  await host.advance(4000);
+  window.show();
+  assert.ok(Math.abs(controller.snapshot().time-card.time-.9)<1e-6);
+  assert.equal(controller.snapshot().drawCount,card.drawCount);
+  await host.advance(1200);
+  assert.equal(controller.snapshot().state,'INFO_CARD');
+  await host.advance(200);
+  await host.frame(window);
+  assert.equal(controller.snapshot().state,'EXITING');
+  await host.advance(400);
+  await host.frame(window);
+  cleaned(window,'complete');
+});
 
 test('waiting window takes over after the owner leaves before painting',async t=>{
   const host=await fixture(t);

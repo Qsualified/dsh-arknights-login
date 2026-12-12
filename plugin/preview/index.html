@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>深度求索 · 开始唤醒</title><link rel="stylesheet" href="../overlay.css"><style>
 *{box-sizing:border-box}body{margin:0;background:#17181b;color:#ddd}main{display:grid;grid-template-columns:230px 1fr;min-height:100vh}aside{padding:32px;background:#1e2025;border-right:1px solid #35383e;font-size:14px}article{padding:15vh 9vw}h1{font-size:28px;font-weight:400}p{color:#999;line-height:2}textarea{display:block;width:100%;min-height:130px;padding:18px;color:#ddd;background:#202227;border:1px solid #484b52;font:inherit;font-size:16px}
-</style></head><body class="wake-preview"><main><aside>DeepSeek Harness<p>工作区<br>设置</p></aside><article><h1>新对话</h1><textarea aria-label="输入消息" placeholder="输入消息"></textarea></article></main><script src="../assets.js"></script><script src="../shared/config.js"></script><script src="../audio.js"></script><script src="../overlay.js"></script><script>
+</style></head><body class="wake-preview"><main><aside>DeepSeek Harness<p>工作区<br>设置</p></aside><article><h1>新对话</h1><textarea aria-label="输入消息" placeholder="输入消息"></textarea></article></main><script src="../shared/assets.js"></script><script src="../shared/config.js"></script><script src="../audio.js"></script><script src="../overlay.js"></script><script>
 const params=new URLSearchParams(location.search);
 const manual=params.has('inspect');
- window.demo=DeepSeekWake.mount({manual,userName:params.get('user')??'Doctor'});
+window.demo=DeepSeekWake.mount({manual,userName:params.get('user')??'Doctor'});
 </script></body></html>

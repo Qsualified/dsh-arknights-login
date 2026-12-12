@@ -12,7 +12,7 @@
 
 - **高度还原原版氛围**：界面排版、字体风格、按钮细节、过场动效和底部小贴士都尽量贴近游戏原版登录界面，同时自然融入了 DeepSeek Harness 的元素。
 - **自定义语音与 BGM**：把自备的语音和背景音乐放进指定文件夹就能生效，每次启动随机播一段语音再淡入 BGM；不放音频也能直接静音运行。
-- **支持显示用户名 & 随时跳过**：按钮下方可显示当前用户名（支持在配置里自定义），按 `Enter` 开始唤醒，播放途中随时按 `Esc` 即可直接跳过。
+- 可以自定义按钮下方的**玩家名**。按 `Enter` 开始唤醒，点击右下角的「跳过」或随时按 `Esc` 进入工作区。
 - **多窗口与高分屏友好**：无论是全屏还是小窗口都能自动适配，不会遮挡顶部窗口控制栏。
 - **安全可卸载**：通过 DSH 官方插件机制加载，不改主程序，升级或卸载插件也不会删掉你的本地音频和配置。
 
@@ -84,17 +84,17 @@ $DSH_HOME/media/deepseek-wake/        # 未设置 DSH_HOME 时默认为 ~/.dsh/m
 <summary>开发者信息与详细文档</summary>
 
 - **环境要求**：DSH Desktop `0.2.1-rc.2+`，Node.js `>= 20`，ESM 插件入口，无第三方运行时依赖。
-- **构建内嵌资源**：
+- 修改版本号或素材文件名后，重新生成 `plugin/shared/assets.js` 资源清单。
   ```bash
   node build-assets.cjs
   ```
-  只有修改原始素材时才需要重新烘焙：字标和字体运行 `python prepare-offline-assets.py`，过场背景运行 `node build-transition-background.cjs`，再重新构建内嵌资源。开发依赖、浏览器与 `--check` 用法见各脚本开头；安装和预览无需这些工具。
+  清单只记录版本号和文件名。插件按需读取本地素材，离线预览直接引用同一份文件。修改原始字标和字体后运行 `python prepare-offline-assets.py`，修改过场背景后运行 `node build-transition-background.cjs`。开发依赖与 `--check` 用法见各脚本开头。安装和预览无需这些工具。
 - **打包本地 `.tgz` 与校验文件**（需要 Node.js/npm 与 Python 3）：
   ```bash
   python package-release.py
   ```
   脚本同时审核仓库根与 `plugin/` 的 npm 包布局；离线包、`SHA256SUMS.txt` 和 `package-audit.json` 默认写入本地 `release/`，不提交到 Git。只审核、不保留产物可用 `python package-release.py --check`。npm 发布使用通过审核的 `plugin/` 归档。
-- **v1.7.7 / PR 5**：统一配置校验，移除历史归档和独立预览音频目录脚本，保留双 manifest 和离线预览。验收范围见[版本记录](STATUS.md)及[兼容性说明](COMPATIBILITY.md)。
+- **v1.7.8** 缩小了安装包和动画画布，调整了启动页、连接进度和提示页。测试条件见[版本记录](STATUS.md)及[兼容性说明](COMPATIBILITY.md)。
 
 ### 自动发布（维护者）
 

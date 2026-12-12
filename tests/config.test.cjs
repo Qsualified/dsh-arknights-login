@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {mkdtempSync,readFileSync,rmSync,writeFileSync}=require('node:fs');
+const {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync}=require('node:fs');
 const {userInfo}=require('node:os');
 const {join}=require('node:path');
 const test=require('node:test');
@@ -66,6 +66,22 @@ test('media scan resolves Host > BOM settings.json > defaults and uses the file 
   assert.deepEqual(warnings,[]);
 });
 
+test('disabled media is absent from the catalogue and the HTTP file map',async t=>{
+  const {scanMedia}=await import('../plugin/media.js');
+  const {directory,write}=fixture(t);
+  mkdirSync(join(directory,'voice'));
+  write('voice/one.wav','');
+  write('BGM.flac','');
+  write('settings.json',JSON.stringify({bgmEnabled:false,voiceEnabled:false}));
+  const silent=scanMedia({mediaDir:directory},'/test',assert.fail);
+  assert.deepEqual(silent.catalog,{voices:[],bgm:null});
+  assert.equal(silent.files.size,0);
+  const voice=scanMedia({mediaDir:directory,voiceEnabled:true},'/test',assert.fail);
+  assert.equal(voice.files.size,1);
+  assert.equal(voice.catalog.voices[0].name,'one.wav');
+  assert.equal(voice.files.get(voice.catalog.voices[0].url).mime,'audio/wav');
+});
+
 test('malformed or invalid settings.json is warned about and ignored in full',async t=>{
   const {scanMedia}=await import('../plugin/media.js');
   const {directory,write}=fixture(t);
@@ -104,6 +120,7 @@ test('Host injection starts the classic config script before audio and passes re
     }};
     const script=rows.find(row=>row.kind==='script').text;
     assert.doesNotMatch(script,/<\/script>/i);
+    assert.doesNotMatch(script,/data:(?:image\/webp|font\/woff2);base64,/);
     runInNewContext(script,globals);
     assert.equal(typeof globals.DeepSeekWakeAudio.create,'function');
     assert.equal(typeof globals.DeepSeekWakeConfig.resolve,'function');
