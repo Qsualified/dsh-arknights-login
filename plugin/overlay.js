@@ -81,18 +81,18 @@ function makeParticles(){
   return Object.freeze(list);
 }
 const TIPS=Object.freeze([
-  '终端提示 · 提问时把文件名和报错贴全，比让模型盲猜十轮省理智多了。',
-  '终端提示 · 复杂重构先拆成小步验证，一步到位往往容易把“源石电路”干冒烟。',
-  '终端提示 · 随时按 Esc 可直接跳过唤醒动画，赶工的时候不必和球体客气。',
-  '终端提示 · 告诉终端“改完怎么验收”，往往比写三百字背景更管用。',
-  '终端提示 · 觉得回答跑偏了？早点打断纠偏，别等上下文塞满才想起撤退。',
-  '终端提示 · 同一份代码改三遍还不稳时，先跑一次最小复现，真相常藏在第一行堆栈里。',
-  '终端提示 · 备份 Profile 和 Git 提交是博士最后的理智防线，大改前记得先存个档。',
-  '终端提示 · 把你的自定义语音和 BGM 放进媒体目录，每次开机都有不一样的唤醒仪式感。',
-  '终端提示 · 遇到玄学 Bug 先别怀疑宇宙，八成是缓存、路径或者少了一个分号。',
-  '终端提示 · 需求越明确，代理越省心——比如顺手写明“别动这个文件”。',
-  '终端提示 · 任务卡壳时换个角度切入，有时候删掉多余的代码比继续堆补丁更快。',
-  '终端提示 · 理智归零前记得喝口水，剩下的杂活可以放心交给 DeepSeek Harness。'
+  '提问时把文件名和报错贴全，比让模型盲猜十轮省理智多了。',
+  '复杂重构先拆成小步验证，一步到位往往容易把“源石电路”干冒烟。',
+  '随时按 Esc 可直接跳过唤醒动画，赶工的时候不必和球体客气。',
+  '告诉终端“改完怎么验收”，往往比写三百字背景更管用。',
+  '觉得回答跑偏了？早点打断纠偏，别等上下文塞满才想起撤退。',
+  '同一份代码改三遍还不稳时，先跑一次最小复现，真相常藏在第一行堆栈里。',
+  '备份 Profile 和 Git 提交是博士最后的理智防线，大改前记得先存个档。',
+  '把你的自定义语音和 BGM 放进媒体目录，每次开机都有不一样的唤醒仪式感。',
+  '遇到玄学 Bug 先别怀疑宇宙，八成是缓存、路径或者少了一个分号。',
+  '需求越明确，代理越省心——比如顺手写明“别动这个文件”。',
+  '任务卡壳时换个角度切入，有时候删掉多余的代码比继续堆补丁更快。',
+  '理智归零前记得喝口水，剩下的杂活可以放心交给 DeepSeek Harness。'
 ]);
 function pickTip(customTip){
   if(typeof customTip==='string'&&customTip.trim())return customTip.trim();
@@ -152,7 +152,7 @@ function mount(options={}){
         <button class="wake-start" type="button"></button>
         <div class="wake-user"><span class="wake-user-tag">玩家</span><span class="wake-user-name"></span></div>
       </div>
-      <div class="wake-node"><small>终端</small><div class="wake-node-name">DSH</div><div class="wake-node-number"><sup>#</sup>0</div></div>
+      <div class="wake-node"><small>终端</small><div class="wake-node-name">Harness</div><div class="wake-node-number"><sup>#</sup>0</div></div>
       <div class="wake-info" aria-hidden="true">
         <svg viewBox="0 0 1920 960" fill="none">
           <defs>
@@ -285,8 +285,10 @@ function mount(options={}){
     event.stopImmediatePropagation();event.preventDefault();
     if(event.key==='Escape'||(event.key==='Enter'&&event.target===skip))finish('escape');
     else if(event.key==='Enter')start();
-    else if(time<0&&event.target!==startButton)startButton.focus({preventScroll:true});
-    else (time<INFO_IN?skip:root).focus({preventScroll:true});
+    else if(time<0){
+      const next=event.target===startButton?skip:startButton;
+      next.focus({preventScroll:true});
+    }
   }
   function focus(event){if(visible&&ready&&!root.contains(event.target)) (time<0?startButton:root).focus({preventScroll:true});}
   function pagehide(){finish('pagehide');}
@@ -503,7 +505,10 @@ function mount(options={}){
     if(opacity!==frameOpacity)root.style.opacity=opacity;
     if(titleOpacity!==lastTitleOpacity){title.style.opacity=titleOpacity;lastTitleOpacity=titleOpacity;}
     if(buttonOpacity!==lastButtonOpacity){startGroup.style.opacity=buttonOpacity;lastButtonOpacity=buttonOpacity;}
-    if(frameTime===undefined||(time<0)!==(frameTime<0))startGroup.style.pointerEvents=time<0?'auto':'none';
+    if(frameTime===undefined||(time<0)!==(frameTime<0)){
+      startGroup.style.pointerEvents=time<0?'auto':'none';
+      skip.style.visibility=time<0?'visible':'hidden';
+    }
     const hudOpacity=hud*connectionOpacity;
     if(hudOpacity!==lastHudOpacity){node.style.opacity=hudOpacity;connection.style.opacity=hudOpacity;lastHudOpacity=hudOpacity;}
     if(dark!==frameDark){

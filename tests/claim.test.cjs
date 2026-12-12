@@ -223,11 +223,14 @@ test('the transition loads on start and the reading pause releases the canvas wi
   const {root,mesh}=controller;
   const canvas=root.querySelector('canvas');
   const background=root.querySelector('.wake-transition');
+  const skip=root.querySelector('.wake-skip');
+  assert.equal(skip.style.visibility,'visible');
   assert.equal(background.src,undefined);
   assert.ok(canvas.width*canvas.height<1000*800);
   assert.equal(window.document.fonts.size,1);
 
   controller.start();
+  assert.equal(skip.style.visibility,'hidden');
   assert.match(background.src,/\/assets\/transition-background\.webp$/);
   await host.advance(1700);
   await host.frame(window);
@@ -236,6 +239,7 @@ test('the transition loads on start and the reading pause releases the canvas wi
   await host.advance(1300);
   await host.frame(window);
   assert.equal(controller.snapshot().progress,60);
+  assert.equal(skip.style.visibility,'hidden');
   await host.advance(1000);
   await host.frame(window);
   assert.equal(controller.snapshot().progress,100);
@@ -245,6 +249,7 @@ test('the transition loads on start and the reading pause releases the canvas wi
   await host.frame(window);
   const card=controller.snapshot();
   assert.equal(card.state,'INFO_CARD');
+  assert.equal(skip.style.visibility,'hidden');
   assert.equal(window.frames.size,0);
   assert.equal(canvas.width,0);
   await host.advance(900);
