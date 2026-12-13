@@ -3,28 +3,11 @@
 const clamp = x => Math.max(0, Math.min(1,x));
 const smooth = x => { x=clamp(x); return x*x*(3-2*x); };
 const lerp = (a,b,u) => a+(b-a)*u;
-const DROP_KEYS=[[0,0],[.43,0],[.63,.116],[.83,.37],[1.03,.69],[1.23,.94],[1.43,1]];
-const RADIUS_KEYS=[[0,476],[.43,476],[.63,444],[.83,383],[1.03,311],[1.23,268],[1.43,252]];
-// Keep the two distinct advances, trimming the game's network waits at 10% and 60%.
-const PROGRESS_KEYS=[[1.43,0],[1.68,10],[1.78,10],[2.9,60],[3.15,60],[3.95,100]];
-const FADE_OUT=4.43,INFO_IN=4.61,INFO_READY=4.87;
+const DROP_START=.43,DROP_END=1.43;
+const FADE_OUT=4.33,INFO_IN=4.56,INFO_READY=4.87;
+const IDLE_FRAME_MS=1000/60;
 // The four-pixel scan line is centered between reference rows 541 and 542.
-const TRACK_Y=541.5;
-function slope(points,j){
-  if(j===0||j===points.length-1)return 0;
-  const left=(points[j][1]-points[j-1][1])/(points[j][0]-points[j-1][0]);
-  const right=(points[j+1][1]-points[j][1])/(points[j+1][0]-points[j][0]);
-  return left*right>0?2*left*right/(left+right):0;
-}
-function curve(t,points){
-  for(let i=1;i<points.length;i++) if(t<points[i][0]){
-    const prev=points[i-1],next=points[i],a=prev[0],x=prev[1],b=next[0],y=next[1];
-    if(x===y)return x;
-    const u=clamp((t-a)/(b-a)),u2=u*u,u3=u2*u;
-    return (2*u3-3*u2+1)*x+(u3-2*u2+u)*(b-a)*slope(points,i-1)+(-2*u3+3*u2)*y+(u3-u2)*(b-a)*slope(points,i);
-  }
-  return points[points.length-1][1];
-}
+const TRACK_Y=541.5,SCENE_BOTTOM=818;
 function makeMesh(){
   // One irregular mesh, constructed once and retained throughout the animation.
   const g=(1+Math.sqrt(5))/2;
@@ -124,10 +107,10 @@ function mount(options={}){
   let claimRetryDeadline,claimRetryTimer,claimRetryLimitTimer;
   let drawCount=0,hudScale,layout,canvasBounds,lastDragLeft,lastDragWidth;
   let frameTime,frameCy,frameRadius,frameRotation,frameDrop,frameProgress,frameDark,frameOpacity;
-  let lastTitleOpacity,lastButtonOpacity,lastHudOpacity,lastConnectionOpacity,lastInfo,lastTrackOpacity,lastRightOpacity;
-  let lastPercent;
+  let lastTitleOpacity,lastButtonOpacity,lastNodeOpacity,lastStatusOpacity,lastConnectionOpacity,lastInfo,lastTrackOpacity,lastRightOpacity;
+  let leftLine,rightLine,lastPercent=0;
   const guard=callback=>(...args)=>{if(!done){try{callback(...args);}catch(error){fail(error);}}};
-  const controller={get mesh(){return mesh;},get root(){return root;},start:guard(start),dispose:()=>finish('dispose'),snapshot,seek:config.manual?guard(t=>{if(!root)return;time=t;render();}):undefined};
+  const controller={get mesh(){return mesh;},get root(){return root;},start:guard(start),dispose:()=>finish('dispose'),snapshot,seek:config.manual?guard(t=>{if(!root)return;time=t;render(true);}):undefined};
   global.DeepSeekWake.active=controller;
   function snapshot(){
     return {
@@ -155,24 +138,21 @@ function mount(options={}){
       <div class="wake-node"><small>终端</small><div class="wake-node-name">Harness</div><div class="wake-node-number"><sup>#</sup>0</div></div>
       <div class="wake-info" aria-hidden="true">
         <svg viewBox="0 0 1920 960" fill="none">
-          <defs>
-            <pattern id="wake-dots" width="54" height="51" x="1077" y="353" patternUnits="userSpaceOnUse">
-              <circle cx="3" cy="3" r="2.5" fill="white"/>
-            </pattern>
-            <linearGradient id="wake-facet"><stop stop-color="#1a1719" stop-opacity=".5"/><stop offset="1" stop-color="#1a1719" stop-opacity="0"/></linearGradient>
-            <linearGradient id="wake-rule"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".46" stop-color="#fff"/></linearGradient>
-          </defs>
-          <path fill="url(#wake-facet)" d="M664 400L906 330V470H664ZM1120 414H1660L1120 540Z"/>
-          <path stroke="url(#wake-rule)" stroke-width="2" d="M94 454H1390M200 576H760M1130 225H1600"/>
-          <path stroke="#fff" stroke-width="2" d="M1332 50V350M1332 390V715" opacity=".7"/>
-          <rect x="1077" y="353" width="235" height="221" fill="url(#wake-dots)"/>
+          <path fill="#1a1719" opacity=".44" d="M664 400L906 330V470H664Z"/>
+          <path fill="#1a1719" opacity=".16" d="M1120 414H1660L1120 540Z"/>
+          <path stroke="#fff" stroke-width="2" opacity=".46" d="M94 454H1390M200 576H760"/>
+          <path stroke="#fff" stroke-width="2" opacity=".7" d="M1130 225H1600M1332 50V350M1332 390V715"/>
+          <path stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 54" d="M1080 356H1300M1080 407H1300M1080 458H1300M1080 509H1300M1080 560H1300"/>
           <path fill="#fff" d="M1056 448h13v13h-13zM1302 448h13v13h-13zM1350 448h13v13h-13zM732 570h13v13h-13zM1302 570h13v13h-13zM1350 570h13v13h-13zM732 698h13v13h-13zM1056 698h13v13h-13zM1302 698h13v13h-13zM1350 698h13v13h-13z"/>
           <rect x="1376" y="434" width="43" height="43" fill="#867007" opacity=".76"/>
         </svg>
         <img class="wake-info-logo" alt=""><div class="wake-info-wordmark"></div>
       </div>
     </div></div>
-    <div class="wake-progress" aria-label="连接进度"><span class="wake-percent-center"></span><span class="wake-percent-right" aria-hidden="true"></span></div>
+    <div class="wake-progress" aria-label="连接进度">
+      <div class="wake-line-left"></div><div class="wake-line-right"></div>
+      <span class="wake-percent-center">0%</span><span class="wake-percent-right" aria-hidden="true">0%</span>
+    </div>
     <div class="wake-connection"></div>
     <div class="wake-footer">
       <img class="wake-footer-brand" alt="DeepSeek"><span class="wake-copyright">© DEEPSEEK. All rights reserved.</span>
@@ -188,6 +168,7 @@ function mount(options={}){
     node=$('.wake-node');connection=$('.wake-connection');footer=$('.wake-footer');infoCard=$('.wake-info');skip=$('.wake-skip');
     field=$('.wake-field');backdrop=$('.wake-backdrop');transition=$('.wake-transition');header=$('.wake-header');
     progressBar=$('.wake-progress');
+    leftLine=$('.wake-line-left');rightLine=$('.wake-line-right');
     percentLeft=$('.wake-percent-center');percentRight=$('.wake-percent-right');infoCaption=$('.wake-info-caption');
     $('h1').textContent=config.brandCN;
     const titleArt=$('.wake-title-art'),customTitle=config.brandCN!=='深度求索';
@@ -275,7 +256,9 @@ function mount(options={}){
   function start(){
     if(time>=0||done||!visible||!ready)return;
     audio.resume();
-    time=0;last=performance.now();startButton.disabled=true;root.focus({preventScroll:true});
+    const now=performance.now();
+    if(!reduced&&!config.manual)idleTime+=(now-last)/1000;
+    time=0;last=now;startButton.disabled=true;root.focus({preventScroll:true});
     render();
     if(reduced&&!config.manual)raf=requestAnimationFrame(onTick);
   }
@@ -369,8 +352,8 @@ function mount(options={}){
     leaseTimer=setTimeout(pollLease,1000);
   }
   function showFrame(){
-    last=performance.now();nextIdleFrame=last+1000/30;
-    root.style.visibility='visible';render();
+    last=performance.now();nextIdleFrame=last+IDLE_FRAME_MS;
+    root.style.visibility='visible';render(true);
     if(done)return;
     audio.setVisible(true);schedule();
     if(time<0)root.focus({preventScroll:true});
@@ -446,9 +429,11 @@ function mount(options={}){
       root.style.setProperty('--header-height',headerHeight+'px');root.style.setProperty('--header-band',headerBand+'px');
       stage.style.transform='translateY('+(centerY-height/2)+'px) scale('+scale+')';
       // Clip to the viewport in scene coordinates. A tall window can show negative rows.
-      const w=Math.min(1040,width/scale);
+      // Wide windows only show the lower cap of the idle mesh. Its visible
+      // edges and the rising particles stay within 456 px of the center.
+      const w=Math.min(912,width/scale);
       const top=Math.max(-700,480+(titlebarHeight-centerY)/scale);
-      canvasBounds={left:960-w/2,top,width:w,height:818-top};
+      canvasBounds={left:960-w/2,top,width:w,height:SCENE_BOTTOM-top};
       canvas.style.left=canvasBounds.left+'px';
       canvas.style.top=top+'px';
       canvas.style.width=w+'px';
@@ -466,20 +451,20 @@ function mount(options={}){
     if(layoutChanged||widthChanged||heightChanged){
       const sx=nextW/canvasBounds.width,sy=nextH/canvasBounds.height;
       ctx.setTransform(sx,0,0,sy,-canvasBounds.left*sx,-canvasBounds.top*sy);
-      if(ready&&visible)render();
+      if(ready&&visible)render(true);
     }
   }
   function schedule(){
     if(done||config.manual||(time<0&&reduced))return;
     if(time>=INFO_READY&&time<exitStart){
       // No moving pixels during the reading pause. Visibility changes pause this timer too.
-      holdTimer=setTimeout(onTick,(exitStart-time)*1000/rate);
+      holdTimer=setTimeout(()=>onTick(performance.now()),(exitStart-time)*1000/rate);
     }else raf=requestAnimationFrame(onTick);
   }
-  function tick(){
+  function tick(now){
     if(done||!visible)return;
-    const now=performance.now();
-    if(time<0&&now<nextIdleFrame-1){
+    // Use the display clock so a late callback does not distort the next frame.
+    if(now<=last||(time<0&&now<nextIdleFrame-1)){
       raf=requestAnimationFrame(onTick);
       return;
     }
@@ -487,21 +472,27 @@ function mount(options={}){
     last=now;
     if(time<0){
       idleTime+=dt;
-      nextIdleFrame=Math.max(nextIdleFrame+1000/30,now+1000/60);
+      // Keep the cadence across uneven refresh intervals. Skip missed frames after a stall.
+      nextIdleFrame+=IDLE_FRAME_MS;
+      if(nextIdleFrame<=now)nextIdleFrame=now+IDLE_FRAME_MS;
     }else time+=dt*rate;
     render();
     schedule();
   }
-  function render(){
+  function render(forceDraw=false){
     const begin=sampleFrames?performance.now():0,t=time<0?0:time;
-    const drop=curve(t,DROP_KEYS);
-    const cy=lerp(-202,480,drop),radius=curve(t,RADIUS_KEYS);
-    const rotation=-.2+(reduced?0:idleTime*.13+t*.23+drop*.37);
-    const dark=smooth((t-.48)/.22),buttonOpacity=time<0?1:1-smooth(t/.45),titleOpacity=1-smooth((t-.48)/.22);
-    const hud=smooth((t-.65)/.32),progress=curve(t,PROGRESS_KEYS);
+    // Shrink just ahead of the descent, with a single acceleration and landing.
+    const u=clamp((t-DROP_START)/(DROP_END-DROP_START)),lead=.2*u*(1-u);
+    const drop=smooth(u+u*lead);
+    const cy=lerp(-202,480,drop),radius=lerp(476,252,smooth(u+lead));
+    const surge=Math.max(0,t-.4),ramp=surge<.3?surge*surge/.6:surge-.15;
+    const rotation=-.2+(reduced?0:(idleTime+t)*.13+ramp*.1+drop*.37);
+    const dark=smooth((t-.4)/.34),buttonOpacity=1-smooth(t/DROP_START),titleOpacity=1-smooth((t-.48)/.25);
+    // Ease into each pause at 10%, 60% and 100%.
+    const progress=10*smooth((t-DROP_END)/.25)+50*smooth((t-1.78)/1.12)+40*smooth((t-3.15)/.8);
     const connectionOpacity=1-smooth((t-FADE_OUT)/(INFO_IN-FADE_OUT));
     const info=smooth((t-INFO_IN)/(INFO_READY-INFO_IN)),opacity=1-smooth((t-exitStart)/.4);
-    state=time<0?'IDLE':t<.43?'CLICK_FEEDBACK':t<1.43?'TRANSITION_DROP':t<FADE_OUT?'CONNECTING':t<INFO_IN?'COMPLETE_OUT':t<exitStart?'INFO_CARD':'EXITING';
+    state=time<0?'IDLE':t<DROP_START?'CLICK_FEEDBACK':t<DROP_END?'TRANSITION_DROP':t<FADE_OUT?'CONNECTING':t<INFO_IN?'COMPLETE_OUT':t<exitStart?'INFO_CARD':'EXITING';
     if(opacity!==frameOpacity)root.style.opacity=opacity;
     if(titleOpacity!==lastTitleOpacity){title.style.opacity=titleOpacity;lastTitleOpacity=titleOpacity;}
     if(buttonOpacity!==lastButtonOpacity){startGroup.style.opacity=buttonOpacity;lastButtonOpacity=buttonOpacity;}
@@ -509,9 +500,12 @@ function mount(options={}){
       startGroup.style.pointerEvents=time<0?'auto':'none';
       skip.style.visibility=time<0?'visible':'hidden';
     }
-    const hudOpacity=hud*connectionOpacity;
-    if(hudOpacity!==lastHudOpacity){node.style.opacity=hudOpacity;connection.style.opacity=hudOpacity;lastHudOpacity=hudOpacity;}
+    const statusOpacity=smooth((t-.54)/.32)*connectionOpacity;
+    const nodeOpacity=smooth((t-.68)/.54)*connectionOpacity;
+    if(statusOpacity!==lastStatusOpacity){connection.style.opacity=statusOpacity;lastStatusOpacity=statusOpacity;}
+    if(nodeOpacity!==lastNodeOpacity){node.style.opacity=nodeOpacity;lastNodeOpacity=nodeOpacity;}
     if(dark!==frameDark){
+      field.classList.toggle('blending',dark>0&&dark<1);
       field.style.setProperty('--dark',dark);
       header.style.setProperty('--dark',dark);
       footer.style.setProperty('--dark',dark);
@@ -527,30 +521,40 @@ function mount(options={}){
       transition.style.opacity=infoCard.style.opacity=infoCaption.style.opacity=info;
       lastInfo=info;
     }
-    const trackOpacity=smooth((t-1.43)/.14)*connectionOpacity;
+    const trackOpacity=smooth((t-DROP_END)/.14)*connectionOpacity;
     if(trackOpacity!==lastTrackOpacity){progressBar.style.opacity=trackOpacity;lastTrackOpacity=trackOpacity;}
-    if(progress!==frameProgress){
-      progressBar.style.setProperty('--end',progress/2+'%');
+    if(forceDraw||progress!==frameProgress){
+      const fraction=progress/100;
+      leftLine.style.transform=rightLine.style.transform='scaleX('+fraction+')';
+      const offset=layout.width*fraction/2;
+      percentLeft.style.transform='translateX(max('+offset+'px,1.5em))';
+      percentRight.style.transform='translateX(min(-'+offset+'px,-1.5em))';
       const percent=Math.floor(progress);
-      if(percent!==lastPercent){percentLeft.textContent=percentRight.textContent=percent+'%';lastPercent=percent;}
+      if(percent!==lastPercent){
+        percentLeft.firstChild.data=percentRight.firstChild.data=percent+'%';
+        lastPercent=percent;
+      }
     }
-    const rightOpacity=smooth((layout.width*(1-progress/100)/hudScale-42)/14);
+    const gap=layout.width*(1-progress/100);
+    const rightOpacity=smooth((gap/Math.max(hudScale,layout.sceneScale)-38)/48);
     if(rightOpacity!==lastRightOpacity){percentRight.style.opacity=rightOpacity;lastRightOpacity=rightOpacity;}
     if(time>=0&&transitionUrl){
       transition.src=transitionUrl;
       transitionUrl=null;
     }
+    // In reduced motion the canvas is static outside the descent and light change.
+    const redraw=forceDraw||!reduced||drop!==frameDrop||dark!==frameDark;
     frameTime=time;frameCy=cy;frameRadius=radius;frameRotation=rotation;frameDrop=drop;frameProgress=progress;frameDark=dark;frameOpacity=opacity;
-    if(connectionOpacity>0){
+    if(connectionOpacity>0&&redraw){
       ctx.clearRect(canvasBounds.left,canvasBounds.top,canvasBounds.width,canvasBounds.height);
-      drawConnection(t,drop,cy,radius,rotation,dark);
+      drawConnection(t,drop,cy,radius,rotation,dark,ramp);
       drawCount++;
     }
     if(sampleFrames){frameDurations.push(performance.now()-begin);if(frameDurations.length>600)frameDurations.shift();}
     if(t>=exitStart+.2)audio.fadeOut(Math.max(0,exitStart+.4-t));
     if(t>=exitStart+.4)finish('complete');
   }
-  function drawConnection(t,drop,cy,radius,rotation,dark){
+  function drawConnection(t,drop,cy,radius,rotation,dark,ramp){
     // Compose the original Y, X, Z rotations into one matrix per frame.
     const phase=idleTime+t,rx=.36+drop*.2+(reduced?0:Math.sin(phase*.1)*.05),ry=rotation,rz=-.24+drop*.19;
     const sx=Math.sin(rx),cx=Math.cos(rx),sy=Math.sin(ry),cosY=Math.cos(ry),sz=Math.sin(rz),cz=Math.cos(rz);
@@ -568,7 +572,7 @@ function mount(options={}){
     }
     const widthFactor=lerp(1.6,1,drop),cutoff=canvasBounds.top-5;
     // A moving highlight sweeps around the rim as the mesh turns.
-    const angle=reduced?0:(t-1.43)*2.22;
+    const angle=reduced?0:(t-DROP_END)*2.22;
     const lightX=Math.cos(angle)*dark/(2*radius),lightY=Math.sin(angle)*dark/(2*radius);
     ctx.strokeStyle='#ffda23';
     for(let edge=0;edge<edges.length;edge++){
@@ -577,7 +581,9 @@ function mount(options={}){
       const depth=(projected[p+2]+projected[q+2]+2)/4;
       const light=(projected[p]+projected[q]-1920)*lightX+(projected[p+1]+projected[q+1]-2*cy)*lightY;
       const variation=.78+((edge*37)%23)/100;
-      ctx.globalAlpha=clamp((.25+depth+.42*light-.23*dark)*variation);
+      const alpha=(.25+depth+.42*light-.23*dark)*variation;
+      if(alpha<=0)continue;
+      ctx.globalAlpha=Math.min(1,alpha);
       ctx.lineWidth=lerp(1.25,4,depth)*variation*widthFactor;
       ctx.beginPath();ctx.moveTo(projected[p],projected[p+1]);ctx.lineTo(projected[q],projected[q+1]);ctx.stroke();
     }
@@ -588,20 +594,21 @@ function mount(options={}){
       ctx.beginPath();ctx.arc(projected[j],projected[j+1],4.3,0,Math.PI*2);ctx.fill();
     }
     const motion=reduced?0:phase;
-    const surge=Math.max(0,t-.4),ramp=surge<.3?(surge*surge)/.6:surge-.15;
     const particlePhase=reduced?0:phase+.22*ramp;
     const stretch=1.1+dark*.22;
+    ctx.fillStyle='#fff';
     for(let i=0;i<particles.length;i++){
       const p=particles[i],span=800;
       const life=(p.y0+particlePhase*p.vy/span)%1;
-      const fade=smooth(life/.10)*smooth((1-life)/.14);
+      const py=870-life*span;
+      // Fade up at the edge of the visible scene, above the footer.
+      const fade=smooth((SCENE_BOTTOM-py)/80)*smooth((1-life)/.14);
       if(fade<=.01)continue;
       const twinkle=.82+.18*Math.sin(motion*3.5+p.phase);
       const fan=(p.bx-960)*.42*life;
       const px=p.bx+fan+Math.sin(motion*p.freq+p.phase)*p.sway;
-      const py=870-life*span;
       ctx.globalAlpha=p.alpha*fade*twinkle*lerp(p.hero?.96:.42,1,dark);
-      ctx.fillStyle=p.warm&&dark>.35?'#fff8d6':'#fff';
+      if(dark>.35)ctx.fillStyle=p.warm?'#fff8d6':'#fff';
       ctx.beginPath();
       if(p.hero){
         const angle=p.rot+motion*p.spin,sin=Math.sin(angle),cos=Math.cos(angle);

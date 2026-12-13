@@ -59,7 +59,7 @@ async function fixture(t){
     return entry;
   }
 
-  function open(name,{holdAssets=false,deliver=async(_entry,response)=>response}={}){
+  function open(name,{holdAssets=false,reducedMotion=false,deliver=async(_entry,response)=>response}={}){
     const frames=new Map(),logs=[],created=[],images=[],appended=[];
     let nextFrame=0,draws=0;
     const windowEvents=events(),documentEvents=events();
@@ -70,7 +70,7 @@ async function fixture(t){
     };
     for(const method of ['setTransform','save','restore','beginPath','rect','clip','fillRect','drawImage','moveTo','lineTo','stroke','arc','fill','translate','rotate','closePath','ellipse','putImageData'])canvas[method]=noop;
     const element=tag=>({
-      ...events(),tag,parent:null,children:[],style:{setProperty:noop},classList:{add:noop,remove:noop},
+      ...events(),tag,parent:null,children:[],style:{setProperty:noop},classList:{add:noop,remove:noop,toggle:noop},
       setAttribute:noop,focus:noop,decode,
       getContext(type){assert.equal(tag,'canvas');assert.equal(type,'2d');return canvas;},
       getBoundingClientRect:()=>({width:1000,height:800}),
@@ -78,9 +78,10 @@ async function fixture(t){
       append(child){this.children.push(child);child.parent=this;if(this===body)appended.push(child);},
       remove(){if(this.parent){this.parent.children=this.parent.children.filter(child=>child!==this);this.parent=null;}},
       set innerHTML(markup){
-        // Only collect the tags and classes addressed by overlay.querySelector.
-        for(const [,tag,attrs] of markup.matchAll(/<([a-z][\w-]*)\b([^>]*)>/gi)){
+        // Collect queryable elements and their leading text, including progress labels.
+        for(const [,tag,attrs,text] of markup.matchAll(/<([a-z][\w-]*)\b([^>]*)>([^<]*)/gi)){
           const child=element(tag);
+          if(text)child.firstChild={data:text};
           child.classes=attrs.match(/\bclass="([^"]*)"/)?.[1].split(/\s+/)??[];
           this.append(child);
         }
@@ -96,7 +97,7 @@ async function fixture(t){
     const observer=class{observe(){}disconnect(){}};
     const globals={
       ...windowEvents,document,navigator:{},devicePixelRatio:1,performance:{now:()=>now},
-      getComputedStyle:()=>({getPropertyValue:()=>''}),matchMedia:()=>({matches:false}),
+      getComputedStyle:()=>({getPropertyValue:()=>''}),matchMedia:()=>({matches:reducedMotion}),
       AbortController,AbortSignal,MutationObserver:observer,ResizeObserver:observer,
       Image:class{constructor(){images.push(this);}decode(){return decode();}},
       FontFace:class{load(){return Promise.resolve();}},
@@ -213,6 +214,52 @@ async function confirmAfterPaint(host,winner){
   assert.deepEqual(host.rows(),[],'Host must stop injection once the frame is confirmed');
   assert.deepEqual(winner.logs,[]);
 }
+
+test('a click between frames keeps the idle rotation moving at the same speed',async t=>{
+  const host=await fixture(t);
+  const window=host.open('A');
+  await flush();
+  await confirmAfterPaint(host,window);
+  await host.frame(window);
+  const {controller}=window;
+  const idle=controller.snapshot();
+  assert.ok(idle.drawCount>=3,'Expected at least two idle updates in 48 ms');
+
+  await host.advance(8);
+  controller.start();
+  const click=controller.snapshot();
+  await host.frame(window);
+  const next=controller.snapshot();
+  assert.ok(click.rotation>idle.rotation);
+  // The click covered half as much time as the next 16 ms display frame.
+  assert.ok(Math.abs(2*(click.rotation-idle.rotation)-(next.rotation-click.rotation))<1e-9);
+  controller.dispose();
+  cleaned(window,'dispose');
+});
+
+test('reduced motion advances both progress labels without repainting the stationary mesh',async t=>{
+  const host=await fixture(t);
+  const window=host.open('A',{reducedMotion:true});
+  await flush();
+  await confirmAfterPaint(host,window);
+  const {controller}=window;
+  const left=controller.root.querySelector('.wake-percent-center').firstChild;
+  const right=controller.root.querySelector('.wake-percent-right').firstChild;
+  controller.start();
+  assert.equal(window.draws,1);
+  await host.advance(410);
+  await host.frame(window);
+  assert.equal(left.data,'10%');
+  assert.equal(right.data,'10%');
+  assert.equal(window.draws,2,'Draw the mesh at its landing position');
+  await host.advance(300);
+  await host.frame(window);
+  assert.equal(left.data,'60%');
+  assert.equal(right.data,'60%');
+  assert.equal(window.draws,2,'Only the progress labels and lines have moved');
+  controller.dispose();
+  cleaned(window,'dispose');
+});
 
 test('the transition loads on start and the reading pause releases the canvas without losing time on hide',async t=>{
   const host=await fixture(t);
