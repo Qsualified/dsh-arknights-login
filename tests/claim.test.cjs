@@ -59,7 +59,7 @@ async function fixture(t){
     return entry;
   }
 
-  function open(name,{holdAssets=false,reducedMotion=false,deliver=async(_entry,response)=>response}={}){
+  function open(name,{holdAssets=false,reducedMotion=false,Worker,deliver=async(_entry,response)=>response}={}){
     const frames=new Map(),logs=[],created=[],images=[],appended=[];
     let nextFrame=0,draws=0;
     const windowEvents=events(),documentEvents=events();
@@ -72,6 +72,13 @@ async function fixture(t){
     const element=tag=>({
       ...events(),tag,parent:null,children:[],style:{setProperty:noop},classList:{add:noop,remove:noop,toggle:noop},
       setAttribute:noop,focus:noop,decode,
+      cloneNode(){return Object.assign(element(tag),{width:this.width,height:this.height});},
+      transferControlToOffscreen(){return {width:this.width,height:this.height};},
+      replaceWith(other){
+        this.parent.children[this.parent.children.indexOf(this)]=other;
+        other.parent=this.parent;
+        this.parent=null;
+      },
       getContext(type){assert.equal(tag,'canvas');assert.equal(type,'2d');return canvas;},
       getBoundingClientRect:()=>({width:1000,height:800}),
       get isConnected(){return this===body||!!this.parent?.isConnected;},
@@ -98,7 +105,7 @@ async function fixture(t){
     const globals={
       ...windowEvents,document,navigator:{},devicePixelRatio:1,performance:{now:()=>now},
       getComputedStyle:()=>({getPropertyValue:()=>''}),matchMedia:()=>({matches:reducedMotion}),
-      AbortController,AbortSignal,MutationObserver:observer,ResizeObserver:observer,
+      AbortController,AbortSignal,MutationObserver:observer,ResizeObserver:observer,Worker,queueMicrotask,
       Image:class{constructor(){images.push(this);}decode(){return decode();}},
       FontFace:class{load(){return Promise.resolve();}},
       sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
@@ -257,6 +264,34 @@ test('reduced motion advances both progress labels without repainting the statio
   assert.equal(left.data,'60%');
   assert.equal(right.data,'60%');
   assert.equal(window.draws,2,'Only the progress labels and lines have moved');
+  controller.dispose();
+  cleaned(window,'dispose');
+});
+
+test('idle worker hands back the same rotation and a live canvas after a stall',async t=>{
+  const host=await fixture(t);
+  let worker,terminated=false;
+  const window=host.open('A',{Worker:class{
+    constructor(url){assert.match(url,/\/scene\.js$/);worker=this;}
+    postMessage(data){assert.ok(data.canvas.width>0);}
+    terminate(){terminated=true;}
+  }});
+  await flush();
+  await confirmAfterPaint(host,window);
+  const {controller,frames}=window;
+  const original=controller.root.querySelector('canvas');
+  worker.onmessage({data:'painted'});
+  const before=controller.snapshot();
+  assert.equal(original.width,0);
+  assert.equal(frames.size,0,'Only the worker should draw during idle');
+  await host.advance(900);
+  controller.start();
+  assert.equal(terminated,true);
+  assert.equal(controller.root.querySelector('canvas'),original);
+  assert.ok(original.width>0);
+  assert.ok(Math.abs(controller.snapshot().rotation-before.rotation-.9*.13)<1e-9);
+  await host.frame(window);
+  assert.ok(controller.snapshot().time>0);
   controller.dispose();
   cleaned(window,'dispose');
 });
@@ -439,6 +474,25 @@ test('a waiter observes Host hot unload through the lease',async t=>{
   const requests=host.requestsFor(b);
   await host.advance(WAIT_LIMIT);
   assert.deepEqual(host.requestsFor(b),requests);
+});
+
+test('an expired Desktop session cannot start a splash or keep it over the login page',async t=>{
+  const host=await fixture(t);
+  const denied=host.open('denied',{deliver:async()=>new Response(null,{status:401})});
+  await flush();
+  notInitialized(denied);
+  cleaned(denied,'unauthorized');
+
+  // The simulated transport rejected the response after the Host issued its token.
+  await host.advance(TTL);
+  const owner=host.open('owner',{deliver:async(entry,response)=>
+    entry.path.endsWith('/lease')?new Response(null,{status:403}):response});
+  await flush();
+  assert.equal(owner.document.fonts.size,0,'Defer the progress font until after the first paint');
+  await confirmAfterPaint(host,owner);
+  assert.equal(owner.document.fonts.size,1);
+  await host.advance(1000);
+  cleaned(owner,'unauthorized');
 });
 
 for(const invalid of ['opaque','{"state":"other"}']){

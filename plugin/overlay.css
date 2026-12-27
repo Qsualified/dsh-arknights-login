@@ -1,6 +1,7 @@
 #deepseek-wake,.wake-preview{--wake-font:"Bender","Wake Geometric","Source Han Sans SC","Source Han Sans CN","Noto Sans SC","思源黑体","Microsoft YaHei",sans-serif;--wake-font-zh:"Source Han Sans SC","Source Han Sans CN","Noto Sans SC","思源黑体","Microsoft YaHei",sans-serif;--wake-font-serif:"Source Han Serif SC","Source Han Serif CN","Noto Serif SC","思源宋体","Songti SC","SimSun",serif;font-family:var(--wake-font)}
 #deepseek-wake{position:fixed;inset:0;z-index:2147483000;background:#050406;display:flex;align-items:center;justify-content:center;color:#eee;font-synthesis:none;isolation:isolate;outline:none;overflow:hidden;touch-action:none}
 #deepseek-wake *{box-sizing:border-box}
+#deepseek-wake.waiting :is(.wake-node,.wake-progress,.wake-connection,.wake-info,.wake-info-caption){display:none}
 #deepseek-wake .wake-stage{position:relative;width:1920px;height:676px;flex:none;overflow:visible;transform-origin:center;z-index:1}
 #deepseek-wake .wake-scene{position:absolute;left:0;top:-142px;width:100%;height:960px}
 #deepseek-wake .wake-field,#deepseek-wake .wake-field::after{

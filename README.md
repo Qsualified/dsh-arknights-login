@@ -83,7 +83,7 @@ $DSH_HOME/media/deepseek-wake/        # 未设置 DSH_HOME 时默认为 ~/.dsh/m
 <details>
 <summary>开发者信息与详细文档</summary>
 
-- **环境要求**：DSH Desktop `0.2.1-rc.2+`，Node.js `>= 20`，ESM 插件入口，无第三方运行时依赖。
+- **运行环境**支持 DSH Desktop `0.2.1-rc.2+`，本次重点验证 `0.4.0-rc.1`。插件采用 ESM 入口，要求 Node.js `>= 20`，无第三方运行时依赖。
 - 修改版本号或素材文件名后，重新生成 `plugin/shared/assets.js` 资源清单。
   ```bash
   node build-assets.cjs
@@ -94,7 +94,7 @@ $DSH_HOME/media/deepseek-wake/        # 未设置 DSH_HOME 时默认为 ~/.dsh/m
   python package-release.py
   ```
   脚本同时审核仓库根与 `plugin/` 的 npm 包布局；离线包、`SHA256SUMS.txt` 和 `package-audit.json` 默认写入本地 `release/`，不提交到 Git。只审核、不保留产物可用 `python package-release.py --check`。npm 发布使用通过审核的 `plugin/` 归档。
-- **v1.7.8** 缩小了安装包和动画画布，调整了启动页、连接进度和提示页。测试条件见[版本记录](STATUS.md)及[兼容性说明](COMPATIBILITY.md)。
+- **v1.7.11** 提前加载欢迎页，首帧绘制后再启动音频和进度字体。工作台加载期间，支持 OffscreenCanvas 的宿主可用独立线程绘制欢迎页。测试条件见[版本记录](STATUS.md)及[兼容性说明](COMPATIBILITY.md)。
 
 ### 自动发布（维护者）
 

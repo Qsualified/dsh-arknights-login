@@ -6,7 +6,7 @@
 
 | 项目 | 要求 / 已验证状态 |
 |---|---|
-| **DSH Desktop** | `0.2.1-rc.2+`（v1.7.3 起已移除 `engines.dsh` 精确版本锁，未来小版本升级无需重新打包） |
+| **DSH Desktop** | 兼容目标为 `0.2.1-rc.2+`，v1.7.11 在 Windows 的 `0.4.0-rc.1` Host 和前端上验证。未设置 `engines.dsh` 版本锁 |
 | **Node.js** | `>= 20` |
 | **插件形态** | ES Module 入口，共享配置同时支持 Node 和浏览器经典脚本；无第三方 npm 运行时依赖，无安装期脚本 |
 
@@ -14,8 +14,8 @@
 
 | 能力 | 宿主接口 | 插件实现方式 |
 |---|---|---|
-| 页面注入 | `webserver/index-inject`（同步事件 `collectIndexInjections`） | `apply` 阶段通过 `ctx.on` 同步注册内联样式与脚本，不修改 DSH 主程序（`app.asar`） |
-| HTTP 路由 | `dsh-host-webserver` `register`（`exact` / `prefix` 匹配，要求无尾斜线） | 在本地注册音频、启动 claim/lease 路由和五个固定的图片与字体路径。由 `ctx.effect` 在卸载时移除路由 |
+| 页面注入 | `webserver/index-inject`（同步事件 `collectIndexInjections`） | 使用 Cordis 的 `prepend` 选项，让开屏请求与后续脚本下载并行。保持同步注入，不修改 DSH 主程序（`app.asar`） |
+| HTTP 路由 | `dsh-host-webserver` `register`（`exact` / `prefix` 匹配，要求无尾斜线） | 通过认证的本地路由提供音频、claim/lease、绘图脚本及五个固定的图片与字体文件。由 `ctx.effect` 在卸载时移除路由 |
 | 安装包结构 | Git 仓库根 / npm 或离线 `.tgz` | Git 根 manifest 指向 `./plugin/index.js` 和 `./plugin/cordis.patch.yml`；npm / 离线包使用 `plugin/package.json`，在 `package/` 根下使用 `./index.js` 和 `./cordis.patch.yml` |
 | 单次启动控制 | Host 进程内状态 + 浏览器 `sessionStorage` | 同一 Host 进程只确认一次开屏；确认后 F5 刷新跳过；等待和播放期间每秒轮询本地 `/lease`，检测到插件卸载后自动退出并清理资源 |
 | 媒体隔离 | `$DSH_HOME/media/deepseek-wake/`（缺省 `~/.dsh/media/deepseek-wake/`） | 音频放在插件目录之外，升级/卸载插件不删除用户音频与 `settings.json` |
@@ -25,6 +25,13 @@
 - `POST <base>/claim`：成功取得播放资格时返回 `200 { token }`，进入 `pending`。资格被占用时返回 `409`（`Cache-Control: no-store`）：`{ state: 'pending', retryAfterMs }` 表示仍可见的窗口可有限重试，无需刷新；`{ state: 'shown' }` 表示停止重试、不重复播放。无法识别的 `409` 也不播放。
 - `POST <base>/claim/confirm`：首帧可见并开始渲染后，凭有效令牌确认，返回 `204` 并锁定为 `shown`。
 - `POST <base>/claim/release`：确认前失败、取消或销毁时，凭有效令牌释放资格，返回 `204` 并回到 `idle`。未主动释放的 `pending` 租约会在 5,000 ms 后失效，由后续请求回收。
+
+## v1.7.11 与 DSH Desktop 0.4.0-rc.1
+
+- Desktop 在 Host 就绪时收集注入表，前端按顺序执行，遇到 `script-src` 会等待下载。插件尽早申请播放资格，只有拿到令牌的可见窗口才初始化 DOM 和绘图资源。刷新时即使 Desktop 复用了注入表，已确认的窗口也会通过 `sessionStorage` 跳过开屏。
+- 图片、字体、音频和 `scene.js` 均使用同源相对路径。Desktop 通过 `dsh-app://app` 转发，插件使用 Host 的 `auth: 'required'` 路由。播放资格、确认或租约请求返回 401 或 403 时立即退出。
+- 欢迎页首帧由主线程绘制。Worker 成功画出第一帧后才接管画布，点击开始时按相同的旋转速度交还主线程。缩放窗口时暂时使用主线程，尺寸稳定 160 ms 后再启动 Worker。后台暂停、退出和卸载会终止 Worker。
+- Windows 隔离测试使用官方 Desktop 安装包中的 Host 和前端、同版本 Electron 44.11.5 测试窗口、Desktop 的页面服务与请求转发函数。使用临时配置及测试会话，未覆盖正式安装。原生标题栏按钮、真实账号登录、插件管理器界面和跨平台行为未在此测试中验证。
 
 ## v1.7.8 本地验证范围
 

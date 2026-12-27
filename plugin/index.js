@@ -13,11 +13,12 @@ const claimTtlMs=5000;
 let claim={state:'idle'};
 
 export function apply(ctx,config={}){
-  if(config?.enabled===false)return;
+  if(config?.enabled===false||claim.state==='shown')return;
   const base='/_deepseek-wake/'+randomUUID();
   const media=scanMedia(config,base,message=>ctx.logger.warn(message));
   const css=readFileSync(new URL('./overlay.css',import.meta.url),'utf8');
   const configCode=readFileSync(new URL('./shared/config.js',import.meta.url),'utf8');
+  const scene=readFileSync(new URL('./shared/scene.js',import.meta.url),'utf8');
   const core=readFileSync(new URL('./overlay.js',import.meta.url),'utf8');
   const audioCode=readFileSync(new URL('./audio.js',import.meta.url),'utf8');
   const options={...media.settings,runId,hostBase:base,claimTtlMs,assets,audioCatalog:media.catalog};
@@ -25,21 +26,32 @@ export function apply(ctx,config={}){
     try{options.userName=userInfo().username.trim().slice(0,40)||'Doctor';}
     catch(error){ctx.logger.warn('User name unavailable: '+error.message);options.userName='Doctor';}
   }else options.userName=options.userName.trim();
-  let script=`${configCode}\n${audioCode}\n${core}\ntry {
+  let script=`${configCode}\n${audioCode}\n${scene}\n${core}\ntry {
     DeepSeekWake.mount(${JSON.stringify(options).replaceAll('<','\\u003c')});
   } catch(error) { console.error('DeepSeek Wake bootstrap failed',error); }`;
-  // Subscribers contribute rows synchronously, as required by the packaged web carrier.
+  // Desktop 0.4 applies the boot table in order, awaiting each script-src.
+  // Start the claim before those downloads. Never hold up the Host's boot promise.
   ctx.on('webserver/index-inject',table=>{
     if(claim.state==='shown')return;
     table.push({kind:'style',text:css},{kind:'script',placement:'body',text:script});
-  });
+  },{prepend:true});
+  ctx.effect(()=>ctx.webServer.register({
+    kind:'exact',path:base+'/scene.js',auth:'required',
+    handler(req,res){
+      if(req.method!=='GET'&&req.method!=='HEAD'){
+        res.writeHead(405,{Allow:'GET, HEAD'});res.end();return;
+      }
+      res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});
+      res.end(req.method==='HEAD'?undefined:scene);
+    }
+  }));
   // Exact routes keep filesystem paths independent of request input.
   const types={webp:'image/webp',svg:'image/svg+xml',woff2:'font/woff2'};
   for(const name of Object.values(assets.files)){
     const file=new URL('./assets/'+name,import.meta.url);
     const mime=types[name.split('.').pop()];
     ctx.effect(()=>ctx.webServer.register({
-      kind:'exact',path:base+'/assets/'+name,
+      kind:'exact',path:base+'/assets/'+name,auth:'required',
       async handler(req,res){
         if(req.method!=='GET'&&req.method!=='HEAD'){
           res.writeHead(405,{Allow:'GET, HEAD'});res.end();return;
@@ -50,9 +62,9 @@ export function apply(ctx,config={}){
       }
     }));
   }
-  ctx.effect(()=>ctx.webServer.register({kind:'prefix',path:base+'/audio',handler:audioHandler(media.files,ctx.webServer.getOrigin())}));
+  ctx.effect(()=>ctx.webServer.register({kind:'prefix',path:base+'/audio',auth:'required',handler:audioHandler(media.files,ctx.webServer.getOrigin())}));
   for(const [suffix,action] of [['','claim'],['/confirm','confirm'],['/release','release']]){
-    ctx.effect(()=>ctx.webServer.register({kind:'exact',path:base+'/claim'+suffix,handler:(req,res)=>{
+    ctx.effect(()=>ctx.webServer.register({kind:'exact',path:base+'/claim'+suffix,auth:'required',handler:(req,res)=>{
       if(req.method!=='POST'){res.writeHead(405,{Allow:'POST'});res.end();return;}
       const now=performance.now(),headers={'Cache-Control':'no-store'};
       if(claim.state==='pending'&&now>=claim.expiresAt)claim={state:'idle'};
@@ -74,7 +86,7 @@ export function apply(ctx,config={}){
       res.writeHead(409,headers);res.end();
     }}));
   }
-  ctx.effect(()=>ctx.webServer.register({kind:'exact',path:base+'/lease',handler:(_req,res)=>{
+  ctx.effect(()=>ctx.webServer.register({kind:'exact',path:base+'/lease',auth:'required',handler:(_req,res)=>{
     res.writeHead(204,{'Cache-Control':'no-store','X-DeepSeek-Wake-Lease':runId});res.end();
   }}));
 }
